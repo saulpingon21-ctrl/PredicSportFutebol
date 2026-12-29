@@ -3,25 +3,39 @@ package com.example.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.AppSettings
+import com.example.model.DataProvider
 
 class AppPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadSettings(): AppSettings {
+        val providerId = prefs.getString(KEY_DATA_PROVIDER, DataProvider.FOOTBALL_DATA.id)
+        val dataProvider = DataProvider.fromId(providerId)
+        val footballDataKey = prefs.getString(KEY_FOOTBALL_DATA, "").orEmpty().trim()
         val apiFootballKey = prefs.getString(KEY_API_FOOTBALL, "").orEmpty().trim()
         val geminiKey = prefs.getString(KEY_GEMINI, "").orEmpty().trim()
         val season = prefs.getInt(KEY_SEASON, DEFAULT_SEASON)
 
         return AppSettings(
+            dataProvider = dataProvider,
+            footballDataKey = footballDataKey,
             apiFootballKey = apiFootballKey,
             geminiKey = geminiKey,
             season = season
         )
     }
 
-    fun saveSettings(apiFootballKey: String, geminiKey: String, season: Int) {
+    fun saveSettings(
+        dataProvider: DataProvider,
+        footballDataKey: String,
+        apiFootballKey: String,
+        geminiKey: String,
+        season: Int
+    ) {
         prefs.edit()
+            .putString(KEY_DATA_PROVIDER, dataProvider.id)
+            .putString(KEY_FOOTBALL_DATA, footballDataKey.trim())
             .putString(KEY_API_FOOTBALL, apiFootballKey.trim())
             .putString(KEY_GEMINI, geminiKey.trim())
             .putInt(KEY_SEASON, season.coerceIn(2015, 2035))
@@ -70,6 +84,8 @@ class AppPreferences(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "predicsport_prefs"
+        private const val KEY_DATA_PROVIDER = "dataProvider"
+        private const val KEY_FOOTBALL_DATA = "footballDataKey"
         private const val KEY_API_FOOTBALL = "apiFootballKey"
         private const val KEY_GEMINI = "geminiKey"
         private const val KEY_SEASON = "temporada"

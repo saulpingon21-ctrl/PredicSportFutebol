@@ -1,20 +1,35 @@
 package com.example.model
 
+enum class DataProvider(val id: String, val label: String, val shortLabel: String) {
+    FOOTBALL_DATA("football_data", "football-data.org v4 (Gratis)", "football-data.org"),
+    API_FOOTBALL("api_football", "API-Football v3", "API-Football");
+
+    companion object {
+        fun fromId(id: String?): DataProvider =
+            entries.find { it.id == id } ?: FOOTBALL_DATA
+    }
+}
+
 enum class LeagueConfig(
     val id: Int,
+    val footballDataCode: String,
     val displayName: String,
     val shortName: String,
     val country: String,
     val flagEmoji: String
 ) {
-    PREMIER_LEAGUE(39, "Premier League", "Premier", "Inglaterra", "🏴"),
-    LALIGA(140, "LaLiga EA Sports", "LaLiga", "España", "🇪🇸"),
-    SERIE_A(135, "Serie A", "Serie A", "Italia", "🇮🇹"),
-    BUNDESLIGA(78, "Bundesliga", "Bundesliga", "Alemania", "🇩🇪"),
-    LIGUE_1(61, "Ligue 1", "Ligue 1", "Francia", "🇫🇷");
+    PREMIER_LEAGUE(39, "PL", "Premier League", "Premier", "Inglaterra", "🏴"),
+    LALIGA(140, "PD", "LaLiga EA Sports", "LaLiga", "España", "🇪🇸"),
+    SERIE_A(135, "SA", "Serie A", "Serie A", "Italia", "🇮🇹"),
+    BUNDESLIGA(78, "BL1", "Bundesliga", "Bundesliga", "Alemania", "🇩🇪"),
+    LIGUE_1(61, "FL1", "Ligue 1", "Ligue 1", "Francia", "🇫🇷"),
+    PRIMEIRA_LIGA(94, "PPL", "Primeira Liga", "Portugal", "Portugal", "🇵🇹"),
+    CHAMPIONS_LEAGUE(2, "CL", "UEFA Champions League", "Champions", "Europa", "🏆");
 
     companion object {
         fun fromId(id: Int): LeagueConfig? = entries.find { it.id == id }
+        fun fromFootballDataCode(code: String): LeagueConfig? =
+            entries.find { it.footballDataCode.equals(code, ignoreCase = true) }
     }
 }
 
@@ -62,10 +77,11 @@ data class FixtureItem(
     val homeTeam: TeamInfo,
     val awayTeam: TeamInfo,
     val homeGoals: Int? = null,
-    val awayGoals: Int? = null
+    val awayGoals: Int? = null,
+    val sourceProvider: DataProvider = DataProvider.FOOTBALL_DATA
 ) {
     val isFinished: Boolean
-        get() = statusShort in setOf("FT", "AET", "PEN")
+        get() = statusShort in setOf("FT", "AET", "PEN", "FINISHED")
 }
 
 data class TeamGoalStats(
@@ -217,7 +233,15 @@ data class ApiQuotaInfo(
 )
 
 data class AppSettings(
-    val apiFootballKey: String,
-    val geminiKey: String,
-    val season: Int
-)
+    val dataProvider: DataProvider = DataProvider.FOOTBALL_DATA,
+    val footballDataKey: String = "",
+    val apiFootballKey: String = "",
+    val geminiKey: String = "",
+    val season: Int = 2026
+) {
+    val hasActiveProviderKey: Boolean
+        get() = when (dataProvider) {
+            DataProvider.FOOTBALL_DATA -> footballDataKey.isNotBlank()
+            DataProvider.API_FOOTBALL -> apiFootballKey.isNotBlank()
+        }
+}

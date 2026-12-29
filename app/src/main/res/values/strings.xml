@@ -35,8 +35,8 @@
     <string name="msg_ai_disclaimer">No es consejo de apuestas ni garantiza resultados.</string>
     <string name="msg_most_likely_subtitle">Los tres resultados más probables según el modelo. Es una probabilidad, no una garantía.</string>
     <string name="msg_invalidation_title">El escenario que podría invalidar este pronóstico</string>
-    <string name="msg_api_key_required_title">Configura tu clave de API-Football</string>
-    <string name="msg_api_key_required_body">Para mostrar partidos y estadísticas reales de las 5 grandes ligas, introduce tu clave de API-Football en la pantalla de Ajustes.</string>
+    <string name="msg_api_key_required_title">Configura tu clave gratuita</string>
+    <string name="msg_api_key_required_body">Para mostrar partidos y estadísticas reales de las 7 competiciones (Premier, LaLiga, Serie A, Bundesliga, Ligue 1, Portugal y Champions), introduce tu token gratuito de football-data.org (o tu clave de API-Football) en Ajustes.</string>
 
     <string name="tab_general">General</string>
     <string name="tab_predictions">Pronósticos</string>
@@ -45,7 +45,8 @@
     <string name="tab_ai">Análisis IA</string>
 
     <string name="settings_title">Ajustes</string>
-    <string name="settings_api_football_label">API-Football Key (x-apisports-key)</string>
+    <string name="settings_football_data_label">football-data.org Token (X-Auth-Token)</string>
+    <string name="settings_api_football_label">API-Football Key (opcional, x-apisports-key)</string>
     <string name="settings_gemini_label">Gemini API Key (opcional)</string>
     <string name="settings_season_label">Temporada (ej. 2026)</string>
 </resources>

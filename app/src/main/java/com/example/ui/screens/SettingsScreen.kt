@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.ApiQuotaInfo
 import com.example.model.AppSettings
+import com.example.model.DataProvider
 import com.example.ui.components.DarkCardContainer
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.BgCardDark
@@ -60,11 +61,23 @@ fun SettingsScreen(
     quotaInfo: ApiQuotaInfo,
     feedbackBanner: String?,
     onBack: () -> Unit,
-    onSave: (apiFootballKey: String, geminiKey: String, season: Int) -> Unit,
+    onSave: (
+        dataProvider: DataProvider,
+        footballDataKey: String,
+        apiFootballKey: String,
+        geminiKey: String,
+        season: Int
+    ) -> Unit,
     onClearCache: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var selectedProvider by remember(currentSettings.dataProvider) {
+        mutableStateOf(currentSettings.dataProvider)
+    }
+    var footballDataKey by remember(currentSettings.footballDataKey) {
+        mutableStateOf(currentSettings.footballDataKey)
+    }
     var apiFootballKey by remember(currentSettings.apiFootballKey) {
         mutableStateOf(currentSettings.apiFootballKey)
     }
@@ -140,6 +153,56 @@ fun SettingsScreen(
                 }
             }
 
+            // Provider selection card
+            DarkCardContainer {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Fuente de datos deportivos",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "football-data.org v4 (Gratis) cubre las 7 competiciones en 2026/27: Premier, LaLiga, Serie A, Bundesliga, Ligue 1, Portugal y Champions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DataProvider.entries.forEach { provider ->
+                            val isSelected = selectedProvider == provider
+                            Surface(
+                                onClick = { selectedProvider = provider },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) FavoriteGreen.copy(alpha = 0.16f) else BgCardDark,
+                                border = BorderStroke(1.dp, if (isSelected) FavoriteGreen else BorderSlate),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("provider_pill_${provider.id}")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (provider == DataProvider.FOOTBALL_DATA) "football-data\n(Gratis)" else "API-Football\nv3",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isSelected) FavoriteGreen else TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             DarkCardContainer {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -151,9 +214,22 @@ fun SettingsScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Las claves se configuran y guardan únicamente en este dispositivo (SharedPreferences). De forma predeterminada están vacías hasta que las introduzcas aquí.",
+                        text = "Las claves se guardan únicamente en este dispositivo (SharedPreferences). Obtén tu token gratis en football-data.org/client/register.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
+                    )
+
+                    OutlinedTextField(
+                        value = footballDataKey,
+                        onValueChange = { footballDataKey = it },
+                        label = { Text(stringResource(R.string.settings_football_data_label)) },
+                        singleLine = true,
+                        visualTransformation = if (showKeys) VisualTransformation.None else PasswordVisualTransformation(),
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_footballdata_input")
                     )
 
                     OutlinedTextField(
@@ -224,18 +300,34 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Estado de cuota API-Football", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                     Text(
-                        text = if (quotaInfo.remaining != null) {
-                            "Peticiones restantes hoy: ${quotaInfo.remaining} / ${quotaInfo.limit ?: 100}"
+                        text = "Estado de cuota · ${selectedProvider.shortLabel}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = if (selectedProvider == DataProvider.FOOTBALL_DATA) {
+                            if (quotaInfo.remaining != null) {
+                                "Peticiones restantes este minuto: ${quotaInfo.remaining} / ${quotaInfo.limit ?: 10}"
+                            } else {
+                                "Plan gratis: 10 peticiones/min (7 competiciones cargan en 7 peticiones con partidos, resultados, tablas y H2H)."
+                            }
                         } else {
-                            "Sin datos de cuota todavía. Plan free típico: 100 peticiones/día."
+                            if (quotaInfo.remaining != null) {
+                                "Peticiones restantes hoy: ${quotaInfo.remaining} / ${quotaInfo.limit ?: 100}"
+                            } else {
+                                "Sin datos de cuota todavía. Plan free típico: 100 peticiones/día (temporada actual limitada en ligas top)."
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
                     Text(
-                        text = "Si la temporada ${seasonText.ifBlank { "2026" }} no devuelve partidos, la app intenta automáticamente la temporada anterior.",
+                        text = if (selectedProvider == DataProvider.FOOTBALL_DATA) {
+                            "football-data.org Free no incluye córners, tiros, posesión, alineaciones ni cuotas; la app lo muestra sin inventar datos."
+                        } else {
+                            "Si la temporada ${seasonText.ifBlank { "2026" }} no devuelve partidos, la app intenta automáticamente la temporada anterior."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -246,7 +338,7 @@ fun SettingsScreen(
             Button(
                 onClick = {
                     val parsedSeason = seasonText.toIntOrNull() ?: currentSettings.season
-                    onSave(apiFootballKey, geminiKey, parsedSeason)
+                    onSave(selectedProvider, footballDataKey, apiFootballKey, geminiKey, parsedSeason)
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgMain),
                 shape = RoundedCornerShape(12.dp),

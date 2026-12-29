@@ -81,7 +81,7 @@ object AiAnalysisGenerator {
             return AiAnalysisResult(
                 narrative = buildString {
                     appendLine("FUTBOL PREDICTS OMEGA v7 — Resumen determinista local")
-                    appendLine("⚪ No verificado: no existen suficientes partidos jugados (mínimo 3 por equipo) ni estadísticas completas en API-Football para calcular probabilidades.")
+                    appendLine("⚪ No verificado: no existen suficientes partidos jugados (mínimo 3 por equipo) ni estadísticas completas en ${fixture.sourceProvider.shortLabel} para calcular probabilidades.")
                     appendLine("🔵 Verificado: partido ${fixture.homeTeam.name} vs ${fixture.awayTeam.name} (${fixture.leagueName}, temporada ${fixture.season}).")
                     appendLine("⚪ Saques de banda: No calculable: API sin datos de saques de banda.")
                 }.trim(),
@@ -107,7 +107,7 @@ object AiAnalysisGenerator {
         }
 
         val narrative = buildString {
-            appendLine("🔵 Verificado: registros reales de API-Football (${h?.played ?: 0} PJ ${fixture.homeTeam.name}: ${h?.goalsFor ?: 0} GF / ${h?.goalsAgainst ?: 0} GC; ${a?.played ?: 0} PJ ${fixture.awayTeam.name}: ${a?.goalsFor ?: 0} GF / ${a?.goalsAgainst ?: 0} GC).")
+            appendLine("🔵 Verificado: registros reales de ${fixture.sourceProvider.shortLabel} (${h?.played ?: 0} PJ ${fixture.homeTeam.name}: ${h?.goalsFor ?: 0} GF / ${h?.goalsAgainst ?: 0} GC; ${a?.played ?: 0} PJ ${fixture.awayTeam.name}: ${a?.goalsFor ?: 0} GF / ${a?.goalsAgainst ?: 0} GC).")
             appendLine("🔴 Estimación del modelo (Poisson + Dixon-Coles ρ = -0.10, k = 6.0): λ local ${fmt2(prediction.lambdaHome)} vs λ visitante ${fmt2(prediction.lambdaAway)}.")
             appendLine("🟡 Probable: tendencia principal hacia $favLabel. Distribución 1X2: ${prediction.pctHome}% / ${prediction.pctDraw}% / ${prediction.pctAway}%. Marcador exacto más probable: $top1.")
             if (o25 != null) {
@@ -119,7 +119,7 @@ object AiAnalysisGenerator {
                 appendLine("⚪ No verificado: No calculable: sin datos de córners.")
             }
             if (h2h.isNotEmpty()) {
-                appendLine("🔵 H2H: ${h2h.size} enfrentamientos directos recientes verificados en API-Football.")
+                appendLine("🔵 H2H: ${h2h.size} enfrentamientos directos recientes verificados en ${fixture.sourceProvider.shortLabel}.")
             } else {
                 appendLine("⚪ No verificado: sin enfrentamientos H2H recientes en el registro.")
             }

@@ -275,7 +275,7 @@ fun ResultsScreen(
                     color = TextPrimary
                 )
                 Text(
-                    text = "Últimos marcadores oficiales · API-Football",
+                    text = "Últimos marcadores oficiales · ${uiState.settings.dataProvider.shortLabel}",
                     style = MaterialTheme.typography.bodySmall,
                     color = AccentCyan
                 )
@@ -299,7 +299,7 @@ fun ResultsScreen(
         }
 
         when {
-            uiState.settings.apiFootballKey.isBlank() -> {
+            !uiState.settings.hasActiveProviderKey -> {
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                     EmptyOrErrorCard(
                         title = stringResource(R.string.msg_api_key_required_title),

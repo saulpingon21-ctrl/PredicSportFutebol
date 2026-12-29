@@ -96,6 +96,7 @@ fun HomeScreen(
             .background(BgMain)
     ) {
         HomeTopBar(
+            providerLabel = uiState.settings.dataProvider.shortLabel,
             isLoading = uiState.isLoadingHome,
             onRefresh = onRefresh,
             onOpenSettings = onOpenSettings
@@ -150,6 +151,7 @@ fun HomeScreen(
             seasonLabel = uiState.effectiveSeasonLabel,
             quotaRemaining = uiState.quotaInfo.remaining,
             quotaLimit = uiState.quotaInfo.limit,
+            quotaUnit = if (uiState.settings.dataProvider == com.example.model.DataProvider.FOOTBALL_DATA) "/min" else "/día",
             isLoading = uiState.isLoadingHome || uiState.isLoadingStatsBatch,
             errorMessage = uiState.homeError,
             onRetry = onRefresh
@@ -157,7 +159,7 @@ fun HomeScreen(
 
         // Content
         when {
-            uiState.settings.apiFootballKey.isBlank() -> {
+            !uiState.settings.hasActiveProviderKey -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -185,7 +187,7 @@ fun HomeScreen(
                     ) {
                         CircularProgressIndicator(color = AccentCyan)
                         Text(
-                            text = "Consultando API-Football (5 grandes ligas)...",
+                            text = "Consultando ${uiState.settings.dataProvider.shortLabel} (7 competiciones)...",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -276,6 +278,7 @@ fun HomeScreen(
 
 @Composable
 fun HomeTopBar(
+    providerLabel: String,
     isLoading: Boolean,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit
@@ -297,7 +300,7 @@ fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Poisson · Dixon-Coles · API real",
+                text = "Poisson · Dixon-Coles · $providerLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = AccentCyan,
                 maxLines = 1,
@@ -377,6 +380,7 @@ private fun StatusBannerBar(
     seasonLabel: String,
     quotaRemaining: Int?,
     quotaLimit: Int?,
+    quotaUnit: String,
     isLoading: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit
@@ -405,7 +409,7 @@ private fun StatusBannerBar(
                         errorMessage
                     } else {
                         val quotaText = if (quotaRemaining != null) {
-                            " · Cuota API: $quotaRemaining/${quotaLimit ?: 100}"
+                            " · Cuota: $quotaRemaining/${quotaLimit ?: 10}$quotaUnit"
                         } else ""
                         "$fixturesCount partidos · Temp. $seasonLabel$quotaText"
                     },
