@@ -1,0 +1,6 @@
+{
+  "name": "PredicSport IA",
+  "description": "Pronósticos estadísticos de fútbol en tiempo real para las 5 grandes ligas con Poisson, Dixon-Coles y análisis IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
