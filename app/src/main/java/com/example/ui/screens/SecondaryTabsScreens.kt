@@ -275,7 +275,7 @@ fun ResultsScreen(
                     color = TextPrimary
                 )
                 Text(
-                    text = "Últimos marcadores oficiales · ${uiState.settings.dataProvider.shortLabel}",
+                    text = "Últimos marcadores oficiales · Open Matchday / OpenFootball",
                     style = MaterialTheme.typography.bodySmall,
                     color = AccentCyan
                 )
@@ -299,16 +299,6 @@ fun ResultsScreen(
         }
 
         when {
-            !uiState.settings.hasActiveProviderKey -> {
-                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                    EmptyOrErrorCard(
-                        title = stringResource(R.string.msg_api_key_required_title),
-                        message = stringResource(R.string.msg_api_key_required_body),
-                        primaryButtonLabel = stringResource(R.string.action_open_settings),
-                        onPrimaryClick = onOpenSettings
-                    )
-                }
-            }
             uiState.isLoadingResults && uiState.results.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AccentCyan)
@@ -345,7 +335,7 @@ fun ResultsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${match.leagueFlag} ${match.leagueName}",
+                                        text = "${match.leagueFlag} ${match.leagueName} · ${match.sourceLabel}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AccentCyan
                                     )

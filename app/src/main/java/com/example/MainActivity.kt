@@ -48,6 +48,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MatchDetailScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SourcesScreen
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.BgCardDark
 import com.example.ui.theme.BgMain
@@ -56,6 +57,7 @@ import com.example.ui.theme.TextSecondary
 
 private const val ROUTE_DETAIL = "detail/{fixtureId}"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_SOURCES = "sources"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,9 +111,6 @@ fun PredicSportApp(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                if (dest == BottomNavDestination.RESULTS) {
-                                    viewModel.loadRecentResults(forceRefresh = false)
-                                }
                                 navController.navigate(dest.route) {
                                     popUpTo(navController.graph.findStartDestination().id) {
                                         saveState = true
@@ -162,8 +161,9 @@ fun PredicSportApp(
                             viewModel.openMatchDetail(fixture)
                             navController.navigate("detail/${fixture.id}")
                         },
-                        onRefresh = { viewModel.loadUpcomingFixtures(forceRefresh = true) },
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                        onRefresh = { viewModel.refreshAllData(forceRefresh = true) },
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                        onOpenSources = { navController.navigate(ROUTE_SOURCES) }
                     )
                 }
 
@@ -193,7 +193,7 @@ fun PredicSportApp(
                 composable(BottomNavDestination.RESULTS.route) {
                     ResultsScreen(
                         uiState = uiState,
-                        onRefreshResults = { viewModel.loadRecentResults(forceRefresh = true) },
+                        onRefreshResults = { viewModel.refreshAllData(forceRefresh = true) },
                         onOpenDetail = { fixture ->
                             viewModel.openMatchDetail(fixture)
                             navController.navigate("detail/${fixture.id}")
@@ -228,7 +228,6 @@ fun PredicSportApp(
                 composable(ROUTE_SETTINGS) {
                     SettingsScreen(
                         currentSettings = uiState.settings,
-                        quotaInfo = uiState.quotaInfo,
                         feedbackBanner = uiState.feedbackBanner,
                         onBack = {
                             viewModel.consumeFeedbackBanner()
@@ -238,9 +237,20 @@ fun PredicSportApp(
                         onClearCache = viewModel::clearCache,
                         onRetry = {
                             viewModel.consumeFeedbackBanner()
-                            viewModel.loadUpcomingFixtures(forceRefresh = true)
+                            viewModel.refreshAllData(forceRefresh = true)
                             navController.popBackStack()
-                        }
+                        },
+                        onOpenSources = { navController.navigate(ROUTE_SOURCES) }
+                    )
+                }
+
+                composable(ROUTE_SOURCES) {
+                    SourcesScreen(
+                        uiState = uiState,
+                        onBack = { navController.popBackStack() },
+                        onRefresh = { viewModel.refreshAllData(forceRefresh = true) },
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                        onImportOpenPlay = viewModel::importOpenPlayLocalFile
                     )
                 }
             }

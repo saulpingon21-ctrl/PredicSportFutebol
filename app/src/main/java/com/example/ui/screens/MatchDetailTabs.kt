@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.engine.PredictionEngine
-import com.example.model.DataProvider
 import com.example.model.EvidenceTag
 import com.example.model.MatchDetailBundle
 import com.example.ui.components.DarkCardContainer
@@ -82,7 +81,7 @@ fun PredictionsTabContent(
                             color = WarningAmber
                         )
                         Text(
-                            text = "Uno o ambos equipos tienen menos de 3 partidos jugados en los registros de ${bundle.fixture.sourceProvider.shortLabel}. Por rigor matemático no se generan porcentajes.",
+                            text = "Uno o ambos equipos tienen menos de 3 partidos jugados en ${bundle.fixture.sourceLabel}. Por rigor matemático no se generan porcentajes.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -131,38 +130,24 @@ fun PredictionsTabContent(
                                 color = TextPrimary
                             )
                             Text(
-                                text = bundle.cornersError ?: if (bundle.fixture.sourceProvider == DataProvider.FOOTBALL_DATA) {
-                                    "No calculable: sin datos de córners (no incluidos en football-data.org Free)"
-                                } else {
-                                    stringResource(R.string.msg_corners_unavailable)
-                                },
+                                text = bundle.cornersError ?: stringResource(R.string.msg_corners_unavailable),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
-                            if (bundle.fixture.sourceProvider != DataProvider.FOOTBALL_DATA) {
-                                Button(
-                                    onClick = onConsultCorners,
-                                    enabled = !bundle.isLoadingCorners,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = AccentCyan,
-                                        contentColor = BgMain
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.testTag("consult_corners_button")
-                                ) {
-                                    if (bundle.isLoadingCorners) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = BgMain,
-                                            strokeWidth = 2.dp
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                    }
-                                    Text(
-                                        text = stringResource(R.string.action_consult_corners),
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
+                            Button(
+                                onClick = onConsultCorners,
+                                enabled = !bundle.isLoadingCorners,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AccentCyan,
+                                    contentColor = BgMain
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("consult_corners_button")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_consult_corners),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
                     }
@@ -252,6 +237,16 @@ fun PredictionsTabContent(
                             MetricPill("Doble 1X", "${pred.doubleChance1X}%", TextPrimary, Modifier.weight(1f))
                             MetricPill("Doble 12", "${pred.doubleChance12}%", TextPrimary, Modifier.weight(1f))
                             MetricPill("Doble X2", "${pred.doubleChanceX2}%", TextPrimary, Modifier.weight(1f))
+                        }
+                        bundle.highlightlyRef?.takeIf {
+                            it.homeProbPct != null && it.drawProbPct != null && it.awayProbPct != null
+                        }?.let { hl ->
+                            HorizontalDivider(color = BorderSlate)
+                            Text(
+                                text = "Referencia comparativa Highlightly 1X2: ${hl.homeProbPct}% / ${hl.drawProbPct}% / ${hl.awayProbPct}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AccentCyan
+                            )
                         }
                     }
                 }
@@ -457,7 +452,8 @@ fun GeneralTabContent(bundle: MatchDetailBundle) {
                     InfoRow("Fecha", DateFormatUtil.formatMatchDate(f.timestampSeconds, f.isoDate))
                     InfoRow("Estado", "${f.statusLong} (${f.statusShort})")
                     InfoRow("Estadio", f.venueName ?: "—")
-                    InfoRow("Nivel de acceso", "Nivel $accessLevel ${if (accessLevel == "A") "(API real)" else "(Sin datos suficientes)"}")
+                    InfoRow("Fuente", f.sourceLabel)
+                    InfoRow("Nivel de acceso", "Nivel $accessLevel ${if (accessLevel == "A") "(Datos reales)" else "(Sin datos suficientes)"}")
                 }
             }
         }
@@ -501,7 +497,7 @@ fun StatsTabContent(bundle: MatchDetailBundle) {
         item {
             DarkCardContainer {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Registros reales (${bundle.fixture.sourceProvider.shortLabel})", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Registros reales (${bundle.fixture.sourceLabel})", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     val h = p.homeStats
                     val a = p.awayStats
                     InfoRow(bundle.fixture.homeTeam.name, if (h != null) "${h.played} PJ · ${h.goalsFor} GF · ${h.goalsAgainst} GC" else "—")
@@ -511,6 +507,34 @@ fun StatsTabContent(bundle: MatchDetailBundle) {
                         InfoRow("λ Local (esperado)", DateFormatUtil.fmtDouble(p.lambdaHome))
                         InfoRow("λ Visitante (esperado)", DateFormatUtil.fmtDouble(p.lambdaAway))
                         InfoRow("Suma matriz normalizada", DateFormatUtil.fmtDouble(p.matrixNormalizedSum))
+                    }
+                }
+            }
+        }
+        val hx = bundle.homeExtendedStats
+        val ax = bundle.awayExtendedStats
+        if (hx != null || ax != null) {
+            item {
+                DarkCardContainer {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Promedios avanzados (${hx?.sourceLabel ?: ax?.sourceLabel})", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        InfoRow("Tiros / PJ", "${hx?.avgShots?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgShots?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                        InfoRow("Tiros a puerta", "${hx?.avgShotsOnTarget?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgShotsOnTarget?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                        InfoRow("Córners / PJ", "${hx?.avgCorners?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgCorners?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                        InfoRow("Posesión %", "${hx?.avgPossession?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgPossession?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                        InfoRow("Faltas / PJ", "${hx?.avgFouls?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgFouls?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                        InfoRow("Amarillas / PJ", "${hx?.avgYellowCards?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgYellowCards?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                        InfoRow("xG / PJ", "${hx?.avgXg?.let { DateFormatUtil.fmtDouble(it) } ?: "—"} — ${ax?.avgXg?.let { DateFormatUtil.fmtDouble(it) } ?: "—"}")
+                    }
+                }
+            }
+        }
+        bundle.highlightlyRef?.takeIf { it.statsPairs.isNotEmpty() }?.let { hl ->
+            item {
+                DarkCardContainer {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Highlightly box-score / estadísticas", style = MaterialTheme.typography.titleMedium, color = AccentCyan)
+                        hl.statsPairs.forEach { (k, v) -> InfoRow(k, v) }
                     }
                 }
             }
@@ -594,7 +618,7 @@ fun H2HTabContent(bundle: MatchDetailBundle) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "${bundle.fixture.sourceProvider.shortLabel} no devolvió enfrentamientos previos para estos dos equipos.",
+                            text = "${bundle.fixture.sourceLabel} no devolvió enfrentamientos previos para estos dos equipos.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
@@ -742,9 +766,9 @@ fun AiAnalysisTabContent(
                 DarkCardContainer {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = if (ai.usedGemini) "Informe redactado por Gemini (datos reales)" else "Resumen determinista local",
+                            text = "Informe redactado por: ${ai.providerUsed.label}",
                             style = MaterialTheme.typography.titleSmall,
-                            color = if (ai.usedGemini) FavoriteGreen else AccentCyan
+                            color = if (ai.providerUsed != com.example.model.AiProvider.LOCAL) FavoriteGreen else AccentCyan
                         )
                         if (ai.warningNote != null) {
                             Text(

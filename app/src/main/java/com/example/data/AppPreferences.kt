@@ -2,52 +2,66 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.model.AiProvider
 import com.example.model.AppSettings
-import com.example.model.DataProvider
 
 class AppPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadSettings(): AppSettings {
-        val providerId = prefs.getString(KEY_DATA_PROVIDER, DataProvider.FOOTBALL_DATA.id)
-        val dataProvider = DataProvider.fromId(providerId)
-        val footballDataKey = prefs.getString(KEY_FOOTBALL_DATA, "").orEmpty().trim()
-        val apiFootballKey = prefs.getString(KEY_API_FOOTBALL, "").orEmpty().trim()
+        val highlightlyKey = prefs.getString(KEY_HIGHLIGHTLY, "").orEmpty().trim()
+        val highlightlyBaseUrl = prefs.getString(KEY_HIGHLIGHTLY_BASE_URL, AppSettings.DEFAULT_HIGHLIGHTLY_BASE_URL)
+            .orEmpty().trim().ifBlank { AppSettings.DEFAULT_HIGHLIGHTLY_BASE_URL }
         val geminiKey = prefs.getString(KEY_GEMINI, "").orEmpty().trim()
+        val groqKey = prefs.getString(KEY_GROQ, "").orEmpty().trim()
+        val openRouterKey = prefs.getString(KEY_OPEN_ROUTER, "").orEmpty().trim()
+        val primaryAi = AiProvider.fromId(prefs.getString(KEY_PRIMARY_AI, AiProvider.GEMINI.id))
         val season = prefs.getInt(KEY_SEASON, DEFAULT_SEASON)
 
         return AppSettings(
-            dataProvider = dataProvider,
-            footballDataKey = footballDataKey,
-            apiFootballKey = apiFootballKey,
+            highlightlyKey = highlightlyKey,
+            highlightlyBaseUrl = highlightlyBaseUrl,
             geminiKey = geminiKey,
+            groqKey = groqKey,
+            openRouterKey = openRouterKey,
+            primaryAiProvider = primaryAi,
             season = season
         )
     }
 
     fun saveSettings(
-        dataProvider: DataProvider,
-        footballDataKey: String,
-        apiFootballKey: String,
+        highlightlyKey: String,
+        highlightlyBaseUrl: String,
         geminiKey: String,
+        groqKey: String,
+        openRouterKey: String,
+        primaryAiProvider: AiProvider,
         season: Int
     ) {
+        val cleanBase = highlightlyBaseUrl.trim()
+            .ifBlank { AppSettings.DEFAULT_HIGHLIGHTLY_BASE_URL }
+            .trimEnd('/')
         prefs.edit()
-            .putString(KEY_DATA_PROVIDER, dataProvider.id)
-            .putString(KEY_FOOTBALL_DATA, footballDataKey.trim())
-            .putString(KEY_API_FOOTBALL, apiFootballKey.trim())
+            .putString(KEY_HIGHLIGHTLY, highlightlyKey.trim())
+            .putString(KEY_HIGHLIGHTLY_BASE_URL, cleanBase)
             .putString(KEY_GEMINI, geminiKey.trim())
+            .putString(KEY_GROQ, groqKey.trim())
+            .putString(KEY_OPEN_ROUTER, openRouterKey.trim())
+            .putString(KEY_PRIMARY_AI, primaryAiProvider.id)
             .putInt(KEY_SEASON, season.coerceIn(2015, 2035))
+            // Remove legacy keys if they existed on device
+            .remove("apiFootballKey")
+            .remove("footballDataKey")
+            .remove("dataProvider")
             .apply()
     }
 
-    fun loadFavoriteLeagues(): Set<Int> {
-        return prefs.getStringSet(KEY_FAVORITE_LEAGUES, emptySet())
+    fun loadFavoriteLeagues(): Set<Int> =
+        prefs.getStringSet(KEY_FAVORITE_LEAGUES, emptySet())
             .orEmpty()
             .mapNotNull { it.toIntOrNull() }
             .toSet()
-    }
 
     fun saveFavoriteLeagues(ids: Set<Int>) {
         prefs.edit()
@@ -55,25 +69,16 @@ class AppPreferences(context: Context) {
             .apply()
     }
 
-    fun loadFavoriteFixtures(): Set<Int> {
-        return prefs.getStringSet(KEY_FAVORITE_FIXTURES, emptySet())
+    fun loadFavoriteFixtures(): Set<Int> =
+        prefs.getStringSet(KEY_FAVORITE_FIXTURES, emptySet())
             .orEmpty()
             .mapNotNull { it.toIntOrNull() }
             .toSet()
-    }
 
     fun saveFavoriteFixtures(ids: Set<Int>) {
         prefs.edit()
             .putStringSet(KEY_FAVORITE_FIXTURES, ids.map { it.toString() }.toSet())
             .apply()
-    }
-
-    fun saveSessionCache(key: String, json: String) {
-        prefs.edit().putString(CACHE_PREFIX + key, json).apply()
-    }
-
-    fun loadSessionCache(key: String): String? {
-        return prefs.getString(CACHE_PREFIX + key, null)
     }
 
     fun clearSessionCache() {
@@ -84,10 +89,12 @@ class AppPreferences(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "predicsport_prefs"
-        private const val KEY_DATA_PROVIDER = "dataProvider"
-        private const val KEY_FOOTBALL_DATA = "footballDataKey"
-        private const val KEY_API_FOOTBALL = "apiFootballKey"
+        private const val KEY_HIGHLIGHTLY = "highlightlyKey"
+        private const val KEY_HIGHLIGHTLY_BASE_URL = "highlightlyBaseUrl"
         private const val KEY_GEMINI = "geminiKey"
+        private const val KEY_GROQ = "groqKey"
+        private const val KEY_OPEN_ROUTER = "openRouterKey"
+        private const val KEY_PRIMARY_AI = "primaryAiProvider"
         private const val KEY_SEASON = "temporada"
         private const val KEY_FAVORITE_LEAGUES = "favorite_leagues"
         private const val KEY_FAVORITE_FIXTURES = "favorite_fixtures"

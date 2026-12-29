@@ -3,33 +3,41 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.ApiFootballService
+import com.example.data.AiProviderService
 import com.example.data.ApiResult
 import com.example.data.AppPreferences
-import com.example.data.FootballDataService
+import com.example.data.HighlightlyService
+import com.example.data.OpenFootballService
+import com.example.data.OpenMatchdayService
+import com.example.data.OpenPlayService
 import com.example.engine.AiAnalysisGenerator
 import com.example.engine.PredictionEngine
-import com.example.model.ApiQuotaInfo
+import com.example.model.AiAnalysisResult
+import com.example.model.AiProvider
 import com.example.model.AppSettings
-import com.example.model.DataProvider
+import com.example.model.DataSourceType
 import com.example.model.FixtureItem
 import com.example.model.LeagueConfig
 import com.example.model.MarketFilter
 import com.example.model.MatchDetailBundle
 import com.example.model.MatchOdds
 import com.example.model.MatchPrediction
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import com.example.model.OpenPlayBacktestSummary
+import com.example.model.OpenPlayReleaseInfo
+import com.example.model.SourceHealth
+import com.example.model.SourceState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class MainUiState(
     val settings: AppSettings,
-    val selectedLeagueId: Int? = null, // null = Todas
+    val selectedLeagueId: Int? = null,
     val selectedMarket: MarketFilter = MarketFilter.ONE_X_TWO,
     val fixtures: List<FixtureItem> = emptyList(),
     val results: List<FixtureItem> = emptyList(),
@@ -39,30 +47,28 @@ data class MainUiState(
     val favoriteFixtureIds: Set<Int> = emptySet(),
     val isLoadingHome: Boolean = false,
     val isLoadingResults: Boolean = false,
-    val isLoadingStatsBatch: Boolean = false,
     val homeError: String? = null,
     val resultsError: String? = null,
-    val usedSeasonMap: Map<Int, Int> = emptyMap(),
-    val quotaInfo: ApiQuotaInfo = ApiQuotaInfo(),
+    val sourceHealth: List<SourceHealth> = emptyList(),
+    val openPlayReleases: List<OpenPlayReleaseInfo> = emptyList(),
+    val openPlayBacktest: OpenPlayBacktestSummary? = null,
+    val openPlayError: String? = null,
+    val isCheckingSources: Boolean = false,
     val selectedDetail: MatchDetailBundle? = null,
     val feedbackBanner: String? = null
 ) {
     val effectiveSeasonLabel: String
-        get() {
-            val seasons = usedSeasonMap.values.distinct().sorted()
-            return when {
-                seasons.isEmpty() -> settings.season.toString()
-                seasons.size == 1 -> seasons.first().toString()
-                else -> seasons.joinToString("/")
-            }
-        }
+        get() = "${settings.season}/${(settings.season + 1) % 100}"
 }
 
 class PredicSportViewModel(application: Application) : AndroidViewModel(application) {
 
     private val preferences = AppPreferences(application)
-    private val apiService = ApiFootballService(preferences)
-    private val footballDataService = FootballDataService()
+    private val openMatchday = OpenMatchdayService()
+    private val highlightly = HighlightlyService()
+    private val openFootball = OpenFootballService()
+    private val openPlay = OpenPlayService()
+    private val aiProviderService = AiProviderService()
 
     private val _uiState = MutableStateFlow(
         MainUiState(
@@ -74,20 +80,11 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
-        if (_uiState.value.settings.hasActiveProviderKey) {
-            loadUpcomingFixtures(forceRefresh = false)
-        }
+        refreshAllData(forceRefresh = false)
     }
 
     fun selectLeagueFilter(leagueId: Int?) {
         _uiState.update { it.copy(selectedLeagueId = leagueId) }
-        val current = _uiState.value
-        if (current.settings.dataProvider == DataProvider.API_FOOTBALL && current.settings.apiFootballKey.isNotBlank()) {
-            val matchingFixtures = if (leagueId == null) current.fixtures else current.fixtures.filter { it.leagueId == leagueId }
-            if (matchingFixtures.isNotEmpty()) {
-                loadPredictionsForFixtures(matchingFixtures.take(6))
-            }
-        }
     }
 
     fun selectMarketFilter(market: MarketFilter) {
@@ -95,31 +92,38 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun toggleFavoriteLeague(leagueId: Int) {
-        val current = _uiState.value.favoriteLeagueIds
-        val updated = if (leagueId in current) current - leagueId else current + leagueId
+        val updated = _uiState.value.favoriteLeagueIds.let { if (leagueId in it) it - leagueId else it + leagueId }
         preferences.saveFavoriteLeagues(updated)
         _uiState.update { it.copy(favoriteLeagueIds = updated) }
     }
 
     fun toggleFavoriteFixture(fixtureId: Int) {
-        val current = _uiState.value.favoriteFixtureIds
-        val updated = if (fixtureId in current) current - fixtureId else current + fixtureId
+        val updated = _uiState.value.favoriteFixtureIds.let { if (fixtureId in it) it - fixtureId else it + fixtureId }
         preferences.saveFavoriteFixtures(updated)
         _uiState.update { it.copy(favoriteFixtureIds = updated) }
     }
 
     fun saveSettings(
-        dataProvider: DataProvider,
-        footballDataKey: String,
-        apiFootballKey: String,
+        highlightlyKey: String,
+        highlightlyBaseUrl: String,
         geminiKey: String,
+        groqKey: String,
+        openRouterKey: String,
+        primaryAiProvider: AiProvider,
         season: Int
     ) {
         val cleanSeason = season.coerceIn(2015, 2035)
-        preferences.saveSettings(dataProvider, footballDataKey, apiFootballKey, geminiKey, cleanSeason)
+        preferences.saveSettings(
+            highlightlyKey = highlightlyKey,
+            highlightlyBaseUrl = highlightlyBaseUrl,
+            geminiKey = geminiKey,
+            groqKey = groqKey,
+            openRouterKey = openRouterKey,
+            primaryAiProvider = primaryAiProvider,
+            season = cleanSeason
+        )
         val newSettings = preferences.loadSettings()
-        apiService.clearCache()
-        footballDataService.clearCache()
+        clearAllServiceCaches()
         _uiState.update {
             it.copy(
                 settings = newSettings,
@@ -127,28 +131,23 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
                 results = emptyList(),
                 predictionsByFixture = emptyMap(),
                 oddsByFixture = emptyMap(),
-                usedSeasonMap = emptyMap(),
-                quotaInfo = ApiQuotaInfo(),
                 homeError = null,
                 resultsError = null,
                 feedbackBanner = "Ajustes guardados"
             )
         }
-        if (newSettings.hasActiveProviderKey) {
-            loadUpcomingFixtures(forceRefresh = true)
-        }
+        refreshAllData(forceRefresh = true)
     }
 
     fun clearCache() {
-        apiService.clearCache()
-        footballDataService.clearCache()
+        clearAllServiceCaches()
+        preferences.clearSessionCache()
         _uiState.update {
             it.copy(
                 fixtures = emptyList(),
                 results = emptyList(),
                 predictionsByFixture = emptyMap(),
                 oddsByFixture = emptyMap(),
-                usedSeasonMap = emptyMap(),
                 selectedDetail = null,
                 homeError = null,
                 resultsError = null,
@@ -161,477 +160,344 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update { it.copy(feedbackBanner = null) }
     }
 
-    fun loadUpcomingFixtures(forceRefresh: Boolean = false) {
-        val settings = _uiState.value.settings
-        if (!settings.hasActiveProviderKey) {
-            _uiState.update {
-                it.copy(
-                    isLoadingHome = false,
-                    homeError = "Configura tu clave de ${settings.dataProvider.shortLabel} en Ajustes para cargar partidos reales."
-                )
-            }
-            return
-        }
-
-        if (settings.dataProvider == DataProvider.FOOTBALL_DATA) {
-            loadFootballDataCompetitions(settings, forceRefresh = forceRefresh, updateResultsToo = true)
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingHome = true, homeError = null) }
-            val loadedFixtures = mutableListOf<FixtureItem>()
-            val usedSeasons = mutableMapOf<Int, Int>()
-            val errors = mutableListOf<String>()
-            var hitQuota = false
-
-            // Load sequentially per league to respect rate limits and fail fast on 401/429
-            for (league in LeagueConfig.entries) {
-                val res = apiService.fetchUpcomingFixturesForLeague(
-                    apiKey = settings.apiFootballKey,
-                    league = league,
-                    requestedSeason = settings.season,
-                    forceRefresh = forceRefresh
-                )
-                when (res) {
-                    is ApiResult.Success -> {
-                        loadedFixtures.addAll(res.data)
-                        res.usedSeason?.let { usedSeasons[league.id] = it }
-                    }
-                    is ApiResult.Error -> {
-                        errors.add("${league.shortName}: ${res.message}")
-                        if (res.isQuotaLimit || res.isAuthError) {
-                            hitQuota = true
-                            break
-                        }
-                    }
-                }
-            }
-
-            val sortedFixtures = loadedFixtures.sortedBy { it.timestampSeconds }
-            val finalError = when {
-                sortedFixtures.isEmpty() && errors.isNotEmpty() -> errors.first()
-                hitQuota && errors.isNotEmpty() -> errors.first()
-                sortedFixtures.isEmpty() -> "No se encontraron próximos partidos en las 7 competiciones (temporada ${settings.season} / ${settings.season - 1})."
-                else -> null
-            }
-
-            _uiState.update { state ->
-                state.copy(
-                    fixtures = sortedFixtures,
-                    usedSeasonMap = usedSeasons,
-                    isLoadingHome = false,
-                    homeError = finalError,
-                    quotaInfo = apiService.lastQuotaInfo
-                )
-            }
-
-            // Pre-compute predictions using cached stats first; fetch limited batch if quota allows
-            if (sortedFixtures.isNotEmpty()) {
-                val initialPredictions = mutableMapOf<Int, MatchPrediction>()
-                for (f in sortedFixtures) {
-                    val h = apiService.getCachedTeamStats(f.homeTeam.id, f.leagueId, f.season)
-                    val a = apiService.getCachedTeamStats(f.awayTeam.id, f.leagueId, f.season)
-                    if (h != null && a != null) {
-                        val hc = apiService.getCachedTeamCorners(f.homeTeam.id, f.season)
-                        val ac = apiService.getCachedTeamCorners(f.awayTeam.id, f.season)
-                        initialPredictions[f.id] = PredictionEngine.predict(h, a, hc, ac)
-                    }
-                }
-                if (initialPredictions.isNotEmpty()) {
-                    _uiState.update { it.copy(predictionsByFixture = it.predictionsByFixture + initialPredictions) }
-                }
-
-                // Fetch real team stats for up to 5 fixtures across leagues if remaining quota is healthy
-                val remaining = apiService.lastQuotaInfo.remaining
-                if (remaining == null || remaining > 15) {
-                    loadPredictionsForFixtures(sortedFixtures.take(5))
-                }
-            }
-        }
+    private fun clearAllServiceCaches() {
+        openMatchday.clearCache()
+        highlightly.clearCache()
+        openFootball.clearCache()
     }
 
-    private fun loadFootballDataCompetitions(
-        settings: AppSettings,
-        forceRefresh: Boolean,
-        updateResultsToo: Boolean
-    ) {
+    /**
+     * Loads real data from Open Matchday (primary), falls back per-league to OpenFootball (backup),
+     * checks Highlightly status (if configured), and checks OpenPlay release metadata.
+     */
+    fun refreshAllData(forceRefresh: Boolean = false) {
+        val settings = _uiState.value.settings
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isLoadingHome = true,
-                    isLoadingResults = updateResultsToo || it.isLoadingResults,
+                    isLoadingResults = true,
+                    isCheckingSources = true,
                     homeError = null,
-                    resultsError = if (updateResultsToo) null else it.resultsError
+                    resultsError = null
                 )
             }
-            val loadedUpcoming = mutableListOf<FixtureItem>()
-            val loadedFinished = mutableListOf<FixtureItem>()
-            val usedSeasons = mutableMapOf<Int, Int>()
-            val errors = mutableListOf<String>()
-            var hitLimit = false
 
-            // 1 HTTP request per competition = 7 calls total (within 10 req/min free limit)
+            // 1. Discover Open Matchday CSV tree
+            val treeRes = openMatchday.discoverCsvPaths(forceRefresh = forceRefresh)
+            val omUpcoming = mutableListOf<FixtureItem>()
+            val omFinished = mutableListOf<FixtureItem>()
+            val omMissingLeagues = mutableListOf<LeagueConfig>()
+            var omErrorMsg: String? = null
+
             for (league in LeagueConfig.entries) {
-                val res = footballDataService.fetchCompetitionBundle(
-                    token = settings.footballDataKey,
+                val res = openMatchday.fetchLeagueBundle(
                     league = league,
-                    requestedSeason = settings.season,
+                    seasonYear = settings.season,
+                    seasonCode = settings.seasonCode,
                     forceRefresh = forceRefresh
                 )
                 when (res) {
                     is ApiResult.Success -> {
-                        loadedUpcoming.addAll(res.data.first)
-                        loadedFinished.addAll(res.data.second)
-                        res.usedSeason?.let { usedSeasons[league.id] = it }
-                    }
-                    is ApiResult.Error -> {
-                        errors.add("${league.shortName}: ${res.message}")
-                        if (res.isQuotaLimit || res.isAuthError) {
-                            hitLimit = true
-                            break
+                        val (up, fin) = res.data
+                        if (up.isEmpty() && fin.isEmpty()) {
+                            omMissingLeagues.add(league)
+                        } else {
+                            omUpcoming.addAll(up)
+                            omFinished.addAll(fin)
+                            if (up.isEmpty()) omMissingLeagues.add(league)
                         }
                     }
+                    is ApiResult.Error -> {
+                        omErrorMsg = res.message
+                        omMissingLeagues.add(league)
+                    }
                 }
             }
 
-            val sortedUpcoming = loadedUpcoming.sortedBy { it.timestampSeconds }
-            val sortedFinished = loadedFinished.sortedByDescending { it.timestampSeconds }
-
-            val computedPredictions = mutableMapOf<Int, MatchPrediction>()
-            for (f in sortedUpcoming + sortedFinished) {
-                val h = footballDataService.getCachedTeamStats(f.homeTeam.id, f.leagueId, f.season)
-                val a = footballDataService.getCachedTeamStats(f.awayTeam.id, f.leagueId, f.season)
-                if (h != null && a != null) {
-                    computedPredictions[f.id] = PredictionEngine.predict(h, a, homeCorners = null, awayCorners = null)
+            // 2. OpenFootball backup for any league that failed or lacked upcoming fixtures
+            val ofUpcoming = mutableListOf<FixtureItem>()
+            val ofFinished = mutableListOf<FixtureItem>()
+            var ofUsedForBackup = false
+            var ofErrorMsg: String? = null
+            for (league in omMissingLeagues) {
+                if (league.openFootballFile.isBlank()) continue
+                val backupRes = openFootball.fetchLeagueBackup(
+                    league = league,
+                    seasonYear = settings.season,
+                    seasonFolder = settings.seasonFolder,
+                    forceRefresh = forceRefresh
+                )
+                when (backupRes) {
+                    is ApiResult.Success -> {
+                        ofUsedForBackup = true
+                        ofUpcoming.addAll(backupRes.data.first)
+                        ofFinished.addAll(backupRes.data.second)
+                    }
+                    is ApiResult.Error -> ofErrorMsg = backupRes.message
                 }
             }
 
-            val finalHomeError = when {
-                sortedUpcoming.isEmpty() && errors.isNotEmpty() -> errors.first()
-                hitLimit && errors.isNotEmpty() -> errors.first()
-                sortedUpcoming.isEmpty() -> "No se encontraron próximos partidos en las 7 competiciones de football-data.org."
-                else -> null
+            val allUpcoming = (omUpcoming + ofUpcoming).sortedBy { it.timestampSeconds }
+            val allFinished = (omFinished + ofFinished).sortedByDescending { it.timestampSeconds }
+
+            // 3. Calculate real predictions using PredictionEngine (NO hardcoded percentages)
+            val predictions = mutableMapOf<Int, MatchPrediction>()
+            val oddsMap = mutableMapOf<Int, MatchOdds>()
+            for (f in allUpcoming + allFinished) {
+                val isOm = f.sourceType == DataSourceType.OPEN_MATCHDAY
+                val hStats = if (isOm) {
+                    openMatchday.getCachedTeamGoalStats(f.homeTeam.name, f.leagueId, f.season)
+                } else {
+                    openFootball.getCachedTeamGoalStats(f.homeTeam.name, f.leagueId, f.season)
+                }
+                val aStats = if (isOm) {
+                    openMatchday.getCachedTeamGoalStats(f.awayTeam.name, f.leagueId, f.season)
+                } else {
+                    openFootball.getCachedTeamGoalStats(f.awayTeam.name, f.leagueId, f.season)
+                }
+                val hCorners = if (isOm) openMatchday.getCachedTeamCorners(f.homeTeam.name, f.leagueId, f.season) else null
+                val aCorners = if (isOm) openMatchday.getCachedTeamCorners(f.awayTeam.name, f.leagueId, f.season) else null
+                predictions[f.id] = PredictionEngine.predict(hStats, aStats, hCorners, aCorners)
+
+                if (isOm) {
+                    openMatchday.getCachedOddsForFixture(f, settings.seasonCode)?.let { oddsMap[f.id] = it }
+                }
             }
 
-            val finalResultsError = when {
-                sortedFinished.isEmpty() && errors.isNotEmpty() -> errors.first()
-                sortedFinished.isEmpty() -> "Sin resultados recientes disponibles."
-                else -> null
+            // 4. Build live source health status
+            val nowLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            val omHealth = when {
+                omUpcoming.isNotEmpty() || omFinished.isNotEmpty() -> SourceHealth(
+                    source = DataSourceType.OPEN_MATCHDAY,
+                    state = SourceState.CONNECTED,
+                    detail = openMatchday.lastTreeStatus ?: "${omUpcoming.size} próximos · ${omFinished.size} resultados con córners/tiros/xG",
+                    itemCount = omUpcoming.size + omFinished.size,
+                    updatedAtLabel = nowLabel
+                )
+                treeRes is ApiResult.Error && treeRes.isQuotaLimit -> SourceHealth(
+                    source = DataSourceType.OPEN_MATCHDAY,
+                    state = SourceState.QUOTA_EXCEEDED,
+                    detail = treeRes.message,
+                    updatedAtLabel = nowLabel
+                )
+                else -> SourceHealth(
+                    source = DataSourceType.OPEN_MATCHDAY,
+                    state = SourceState.ERROR,
+                    detail = omErrorMsg ?: (treeRes as? ApiResult.Error)?.message ?: "Sin CSV disponibles para ${settings.seasonCode}.",
+                    updatedAtLabel = nowLabel
+                )
             }
+
+            val ofHealth = when {
+                ofUsedForBackup && (ofUpcoming.isNotEmpty() || ofFinished.isNotEmpty()) -> SourceHealth(
+                    source = DataSourceType.OPEN_FOOTBALL,
+                    state = SourceState.BACKUP,
+                    detail = "Activo como respaldo (${ofUpcoming.size} próximos · ${ofFinished.size} resultados, openfootball/football.json).",
+                    itemCount = ofUpcoming.size + ofFinished.size,
+                    updatedAtLabel = nowLabel
+                )
+                ofErrorMsg != null -> SourceHealth(
+                    source = DataSourceType.OPEN_FOOTBALL,
+                    state = SourceState.ERROR,
+                    detail = ofErrorMsg,
+                    updatedAtLabel = nowLabel
+                )
+                else -> SourceHealth(
+                    source = DataSourceType.OPEN_FOOTBALL,
+                    state = SourceState.BACKUP,
+                    detail = "En espera (openfootball/football.json ${settings.seasonFolder} disponible si falta alguna liga).",
+                    updatedAtLabel = nowLabel
+                )
+            }
+
+            val hlHealth = checkHighlightlyHealth(settings, nowLabel)
+            val opStateTuple = checkOpenPlayHealth(nowLabel)
 
             _uiState.update { state ->
                 state.copy(
-                    fixtures = sortedUpcoming,
-                    results = if (updateResultsToo) sortedFinished else state.results,
-                    predictionsByFixture = state.predictionsByFixture + computedPredictions,
-                    usedSeasonMap = usedSeasons,
+                    fixtures = allUpcoming,
+                    results = allFinished,
+                    predictionsByFixture = predictions,
+                    oddsByFixture = oddsMap,
                     isLoadingHome = false,
                     isLoadingResults = false,
-                    homeError = finalHomeError,
-                    resultsError = if (updateResultsToo) finalResultsError else state.resultsError,
-                    quotaInfo = footballDataService.lastQuotaInfo
+                    isCheckingSources = false,
+                    homeError = if (allUpcoming.isEmpty()) omErrorMsg ?: ofErrorMsg ?: "No se encontraron partidos próximos para ${state.effectiveSeasonLabel}." else null,
+                    resultsError = if (allFinished.isEmpty()) "Sin resultados recientes disponibles." else null,
+                    sourceHealth = listOf(omHealth, hlHealth, ofHealth, opStateTuple.first),
+                    openPlayReleases = opStateTuple.second,
+                    openPlayError = opStateTuple.third
                 )
             }
         }
     }
 
-    fun loadRecentResults(forceRefresh: Boolean = false) {
-        val settings = _uiState.value.settings
-        if (!settings.hasActiveProviderKey) {
-            _uiState.update {
-                it.copy(
-                    isLoadingResults = false,
-                    resultsError = "Configura tu clave de ${settings.dataProvider.shortLabel} en Ajustes."
-                )
-            }
-            return
+    private suspend fun checkHighlightlyHealth(settings: AppSettings, nowLabel: String): SourceHealth {
+        if (settings.highlightlyKey.isBlank()) {
+            return SourceHealth(
+                source = DataSourceType.HIGHLIGHTLY,
+                state = SourceState.NOT_CONFIGURED,
+                detail = "Introduce Highlightly API Key en Ajustes para H2H, box-score y comparación prematch."
+            )
         }
-        if (!forceRefresh && _uiState.value.results.isNotEmpty()) return
-
-        if (settings.dataProvider == DataProvider.FOOTBALL_DATA) {
-            loadFootballDataCompetitions(settings, forceRefresh = forceRefresh, updateResultsToo = true)
-            return
+        return when (val res = highlightly.pingStatus(settings.highlightlyBaseUrl, settings.highlightlyKey)) {
+            is ApiResult.Success -> SourceHealth(
+                source = DataSourceType.HIGHLIGHTLY,
+                state = SourceState.CONNECTED,
+                detail = "${res.data} partidos hoy vía ${settings.highlightlyBaseUrl}.",
+                itemCount = res.data,
+                updatedAtLabel = nowLabel
+            )
+            is ApiResult.Error -> SourceHealth(
+                source = DataSourceType.HIGHLIGHTLY,
+                state = if (res.isQuotaLimit) SourceState.QUOTA_EXCEEDED else SourceState.ERROR,
+                detail = res.message,
+                updatedAtLabel = nowLabel
+            )
         }
+    }
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingResults = true, resultsError = null) }
-            val loaded = mutableListOf<FixtureItem>()
-            var lastErr: String? = null
-            for (league in LeagueConfig.entries) {
-                val res = apiService.fetchRecentResultsForLeague(
-                    apiKey = settings.apiFootballKey,
-                    league = league,
-                    requestedSeason = settings.season,
-                    forceRefresh = forceRefresh
+    private suspend fun checkOpenPlayHealth(nowLabel: String): Triple<SourceHealth, List<OpenPlayReleaseInfo>, String?> {
+        val currentBacktest = _uiState.value.openPlayBacktest
+        return when (val res = openPlay.fetchReleasesMetadata()) {
+            is ApiResult.Success -> {
+                val count = res.data.size
+                val health = SourceHealth(
+                    source = DataSourceType.OPEN_PLAY,
+                    state = SourceState.HISTORICAL,
+                    detail = if (currentBacktest != null) {
+                        "Local importado: ${currentBacktest.fileName} (${currentBacktest.rowCount} filas) · $count releases GitHub."
+                    } else {
+                        "$count releases detectados en GitHub (sin descarga automática de Parquet)."
+                    },
+                    itemCount = currentBacktest?.rowCount ?: count,
+                    updatedAtLabel = nowLabel
                 )
-                when (res) {
-                    is ApiResult.Success -> loaded.addAll(res.data)
-                    is ApiResult.Error -> {
-                        lastErr = res.message
-                        if (res.isAuthError || res.isQuotaLimit) break
-                    }
-                }
+                Triple(health, res.data, null)
             }
-            _uiState.update {
-                it.copy(
-                    results = loaded.sortedByDescending { f -> f.timestampSeconds },
-                    isLoadingResults = false,
-                    resultsError = if (loaded.isEmpty()) lastErr ?: "Sin resultados recientes disponibles." else null,
-                    quotaInfo = apiService.lastQuotaInfo
+            is ApiResult.Error -> {
+                val health = SourceHealth(
+                    source = DataSourceType.OPEN_PLAY,
+                    state = if (currentBacktest != null) SourceState.HISTORICAL else SourceState.ERROR,
+                    detail = if (currentBacktest != null) {
+                        "Backtest local activo: ${currentBacktest.fileName} (${currentBacktest.rowCount} filas)."
+                    } else res.message,
+                    itemCount = currentBacktest?.rowCount ?: 0,
+                    updatedAtLabel = nowLabel
                 )
+                Triple(health, emptyList(), res.message)
             }
         }
     }
 
-    private fun loadPredictionsForFixtures(fixtures: List<FixtureItem>) {
-        val settings = _uiState.value.settings
-        if (settings.dataProvider != DataProvider.API_FOOTBALL || settings.apiFootballKey.isBlank()) return
-        val pending = fixtures.filter { !_uiState.value.predictionsByFixture.containsKey(it.id) }
-        if (pending.isEmpty()) return
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingStatsBatch = true) }
-            val newPredictions = mutableMapOf<Int, MatchPrediction>()
-            for (fixture in pending) {
-                val remaining = apiService.lastQuotaInfo.remaining
-                if (remaining != null && remaining <= 6) break
-
-                val homeRes = apiService.fetchTeamStatistics(
-                    apiKey = settings.apiFootballKey,
-                    teamId = fixture.homeTeam.id,
-                    teamName = fixture.homeTeam.name,
-                    leagueId = fixture.leagueId,
-                    season = fixture.season
-                )
-                val awayRes = apiService.fetchTeamStatistics(
-                    apiKey = settings.apiFootballKey,
-                    teamId = fixture.awayTeam.id,
-                    teamName = fixture.awayTeam.name,
-                    leagueId = fixture.leagueId,
-                    season = fixture.season
-                )
-
-                val homeStats = (homeRes as? ApiResult.Success)?.data
-                val awayStats = (awayRes as? ApiResult.Success)?.data
-                val homeCorners = apiService.getCachedTeamCorners(fixture.homeTeam.id, fixture.season)
-                val awayCorners = apiService.getCachedTeamCorners(fixture.awayTeam.id, fixture.season)
-                val prediction = PredictionEngine.predict(homeStats, awayStats, homeCorners, awayCorners)
-                newPredictions[fixture.id] = prediction
-
-                if ((homeRes is ApiResult.Error && homeRes.isQuotaLimit) ||
-                    (awayRes is ApiResult.Error && awayRes.isQuotaLimit)
-                ) {
-                    break
+    fun importOpenPlayLocalFile(fileName: String, content: String) {
+        val parsed = openPlay.parseLocalBacktestFile(fileName, content)
+        parsed.onSuccess { summary ->
+            val nowLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            _uiState.update { state ->
+                val updatedHealth = state.sourceHealth.map { h ->
+                    if (h.source == DataSourceType.OPEN_PLAY) {
+                        h.copy(
+                            state = SourceState.HISTORICAL,
+                            detail = "Backtest local: ${summary.fileName} (${summary.rowCount} filas${if (summary.hasXg) ", con xG" else ""}).",
+                            itemCount = summary.rowCount,
+                            updatedAtLabel = nowLabel
+                        )
+                    } else h
                 }
+                state.copy(
+                    openPlayBacktest = summary,
+                    openPlayError = null,
+                    sourceHealth = updatedHealth,
+                    feedbackBanner = "Importado ${summary.fileName} (${summary.rowCount} filas)"
+                )
             }
-            if (newPredictions.isNotEmpty()) {
-                _uiState.update { state ->
-                    state.copy(
-                        predictionsByFixture = state.predictionsByFixture + newPredictions,
-                        quotaInfo = apiService.lastQuotaInfo
-                    )
-                }
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    openPlayError = "No se pudo leer el archivo: ${err.localizedMessage ?: "formato inválido"}",
+                    feedbackBanner = "Error al importar CSV/JSON"
+                )
             }
-            _uiState.update { it.copy(isLoadingStatsBatch = false, quotaInfo = apiService.lastQuotaInfo) }
         }
     }
 
     fun openMatchDetail(fixture: FixtureItem, forceRefresh: Boolean = false) {
-        val isFootballData = fixture.sourceProvider == DataProvider.FOOTBALL_DATA
-        val cachedHome = if (isFootballData) {
-            footballDataService.getCachedTeamStats(fixture.homeTeam.id, fixture.leagueId, fixture.season)
+        val isOm = fixture.sourceType == DataSourceType.OPEN_MATCHDAY
+        val settings = _uiState.value.settings
+        val hStats = if (isOm) {
+            openMatchday.getCachedTeamGoalStats(fixture.homeTeam.name, fixture.leagueId, fixture.season)
         } else {
-            apiService.getCachedTeamStats(fixture.homeTeam.id, fixture.leagueId, fixture.season)
+            openFootball.getCachedTeamGoalStats(fixture.homeTeam.name, fixture.leagueId, fixture.season)
         }
-        val cachedAway = if (isFootballData) {
-            footballDataService.getCachedTeamStats(fixture.awayTeam.id, fixture.leagueId, fixture.season)
+        val aStats = if (isOm) {
+            openMatchday.getCachedTeamGoalStats(fixture.awayTeam.name, fixture.leagueId, fixture.season)
         } else {
-            apiService.getCachedTeamStats(fixture.awayTeam.id, fixture.leagueId, fixture.season)
+            openFootball.getCachedTeamGoalStats(fixture.awayTeam.name, fixture.leagueId, fixture.season)
         }
+        val hCorners = if (isOm) openMatchday.getCachedTeamCorners(fixture.homeTeam.name, fixture.leagueId, fixture.season) else null
+        val aCorners = if (isOm) openMatchday.getCachedTeamCorners(fixture.awayTeam.name, fixture.leagueId, fixture.season) else null
+        val hExt = if (isOm) openMatchday.getCachedExtendedStats(fixture.homeTeam.name, fixture.leagueId, fixture.season) else null
+        val aExt = if (isOm) openMatchday.getCachedExtendedStats(fixture.awayTeam.name, fixture.leagueId, fixture.season) else null
+        val odds = _uiState.value.oddsByFixture[fixture.id]
+            ?: if (isOm) openMatchday.getCachedOddsForFixture(fixture, settings.seasonCode) else null
+        val h2hLocal = if (isOm) openMatchday.getCachedH2H(fixture.leagueId, fixture.homeTeam.name, fixture.awayTeam.name) else emptyList()
 
-        val existingPred = _uiState.value.predictionsByFixture[fixture.id]
-            ?: PredictionEngine.predict(
-                homeStats = cachedHome,
-                awayStats = cachedAway,
-                homeCorners = if (isFootballData) null else apiService.getCachedTeamCorners(fixture.homeTeam.id, fixture.season),
-                awayCorners = if (isFootballData) null else apiService.getCachedTeamCorners(fixture.awayTeam.id, fixture.season)
-            )
-        val existingOdds = if (isFootballData) null else (_uiState.value.oddsByFixture[fixture.id] ?: apiService.getCachedOdds(fixture.id))
-        val initialH2H = if (isFootballData) {
-            footballDataService.getCachedCompetitionH2H(fixture.leagueId, fixture.homeTeam.id, fixture.awayTeam.id)
-        } else {
-            emptyList()
-        }
+        val prediction = _uiState.value.predictionsByFixture[fixture.id]
+            ?: PredictionEngine.predict(hStats, aStats, hCorners, aCorners)
+
+        val diScore = PredictionEngine.calculateDiScore(prediction, h2hLocal.size, odds != null)
+        val accessLevel = if (prediction.hasVerifiableData) "A" else "C"
+        val localAi = AiAnalysisGenerator.buildDeterministicFallback(
+            fixture = fixture,
+            prediction = prediction,
+            h2h = h2hLocal,
+            diScore = diScore,
+            accessLevel = accessLevel
+        )
 
         val initialBundle = MatchDetailBundle(
             fixture = fixture,
-            prediction = existingPred,
-            odds = existingOdds,
-            h2h = initialH2H,
-            isLoadingDetails = true
+            prediction = prediction,
+            odds = odds,
+            homeExtendedStats = hExt,
+            awayExtendedStats = aExt,
+            h2h = h2hLocal,
+            isLoadingDetails = settings.highlightlyKey.isNotBlank(),
+            cornersError = if (prediction.cornersPrediction == null) "No calculable: sin datos verificables" else null,
+            aiAnalysis = localAi
         )
         _uiState.update { it.copy(selectedDetail = initialBundle) }
 
-        val settings = _uiState.value.settings
-        if (isFootballData) {
-            if (settings.footballDataKey.isBlank()) {
-                _uiState.update { state ->
-                    state.copy(
-                        selectedDetail = state.selectedDetail?.copy(
-                            isLoadingDetails = false,
-                            detailError = "Configura tu clave de football-data.org en Ajustes."
-                        )
-                    )
-                }
-                return
-            }
+        // Optional Highlightly enrichment (never blocks local PredictionEngine calculations)
+        if (settings.highlightlyKey.isNotBlank()) {
             viewModelScope.launch {
-                val h2hRes = footballDataService.fetchHeadToHead(
-                    token = settings.footballDataKey,
-                    matchId = fixture.id,
-                    leagueId = fixture.leagueId,
-                    homeId = fixture.homeTeam.id,
-                    awayId = fixture.awayTeam.id,
-                    forceRefresh = forceRefresh
+                val hlRes = highlightly.enrichFixtureComparison(
+                    baseUrl = settings.highlightlyBaseUrl,
+                    apiKey = settings.highlightlyKey,
+                    fixture = fixture
                 )
-                val h2hList = (h2hRes as? ApiResult.Success)?.data ?: initialH2H
-                val diScore = PredictionEngine.calculateDiScore(existingPred, h2hList.size, hasOdds = false)
-                val accessLevel = if (existingPred.hasVerifiableData) "A" else "C"
-                val fallbackAi = AiAnalysisGenerator.buildDeterministicFallback(
-                    fixture = fixture,
-                    prediction = existingPred,
-                    h2h = h2hList,
-                    diScore = diScore,
-                    accessLevel = accessLevel
-                )
-                _uiState.update { state ->
-                    val current = state.selectedDetail
-                    val updatedDetail = if (current?.fixture?.id == fixture.id) {
-                        current.copy(
-                            prediction = existingPred,
-                            odds = null,
-                            h2h = h2hList,
-                            isLoadingDetails = false,
-                            detailError = null,
-                            cornersError = "No calculable: sin datos de córners (football-data.org Free)",
-                            aiAnalysis = fallbackAi
-                        )
-                    } else {
-                        current
-                    }
-                    state.copy(
-                        predictionsByFixture = state.predictionsByFixture + (fixture.id to existingPred),
-                        selectedDetail = updatedDetail,
-                        quotaInfo = footballDataService.lastQuotaInfo
-                    )
-                }
-            }
-            return
-        }
-
-        if (settings.apiFootballKey.isBlank()) {
-            _uiState.update { state ->
-                state.copy(
-                    selectedDetail = state.selectedDetail?.copy(
-                        isLoadingDetails = false,
-                        detailError = "Configura tu clave de API-Football en Ajustes."
-                    )
-                )
-            }
-            return
-        }
-
-        viewModelScope.launch {
-            coroutineScope {
-                val homeStatsDef = async {
-                    apiService.fetchTeamStatistics(
-                        settings.apiFootballKey,
-                        fixture.homeTeam.id,
-                        fixture.homeTeam.name,
-                        fixture.leagueId,
-                        fixture.season,
-                        forceRefresh = forceRefresh
-                    )
-                }
-                val awayStatsDef = async {
-                    apiService.fetchTeamStatistics(
-                        settings.apiFootballKey,
-                        fixture.awayTeam.id,
-                        fixture.awayTeam.name,
-                        fixture.leagueId,
-                        fixture.season,
-                        forceRefresh = forceRefresh
-                    )
-                }
-                val h2hDef = async {
-                    apiService.fetchHeadToHead(
-                        settings.apiFootballKey,
-                        fixture.homeTeam.id,
-                        fixture.awayTeam.id,
-                        forceRefresh = forceRefresh
-                    )
-                }
-                val oddsDef = async {
-                    apiService.fetchFixtureOdds(
-                        settings.apiFootballKey,
-                        fixture.id,
-                        forceRefresh = forceRefresh
-                    )
-                }
-
-                val results = awaitAll(homeStatsDef, awayStatsDef, h2hDef, oddsDef)
-                val homeRes = results[0] as ApiResult<*>
-                val awayRes = results[1] as ApiResult<*>
-                val h2hRes = results[2] as ApiResult<*>
-                val oddsRes = results[3] as ApiResult<*>
-
-                val homeStats = (homeRes as? ApiResult.Success)?.data as? com.example.model.TeamGoalStats
-                val awayStats = (awayRes as? ApiResult.Success)?.data as? com.example.model.TeamGoalStats
-                @Suppress("UNCHECKED_CAST")
-                val h2hList = ((h2hRes as? ApiResult.Success)?.data as? List<com.example.model.HeadToHeadMatch>).orEmpty()
-                val oddsData = (oddsRes as? ApiResult.Success)?.data as? MatchOdds
-
-                val homeCorners = apiService.getCachedTeamCorners(fixture.homeTeam.id, fixture.season)
-                val awayCorners = apiService.getCachedTeamCorners(fixture.awayTeam.id, fixture.season)
-                val prediction = PredictionEngine.predict(homeStats, awayStats, homeCorners, awayCorners)
-
-                val errorMsg = when {
-                    homeRes is ApiResult.Error && homeRes.isQuotaLimit -> homeRes.message
-                    awayRes is ApiResult.Error && awayRes.isQuotaLimit -> awayRes.message
-                    homeRes is ApiResult.Error && awayRes is ApiResult.Error -> homeRes.message
-                    else -> null
-                }
-
-                val diScore = PredictionEngine.calculateDiScore(prediction, h2hList.size, oddsData != null)
-                val accessLevel = if (prediction.hasVerifiableData) "A" else "C"
-                val fallbackAi = AiAnalysisGenerator.buildDeterministicFallback(
+                val hlRef = (hlRes as? ApiResult.Success)?.data
+                val hlErr = (hlRes as? ApiResult.Error)?.takeIf { it.isQuotaLimit || it.isAuthError }?.message
+                val updatedDi = PredictionEngine.calculateDiScore(prediction, h2hLocal.size, odds != null)
+                val refreshedAi = AiAnalysisGenerator.buildDeterministicFallback(
                     fixture = fixture,
                     prediction = prediction,
-                    h2h = h2hList,
-                    diScore = diScore,
+                    h2h = h2hLocal,
+                    highlightlyRef = hlRef,
+                    diScore = updatedDi,
                     accessLevel = accessLevel
                 )
-
                 _uiState.update { state ->
-                    val current = state.selectedDetail
-                    val updatedDetail = if (current?.fixture?.id == fixture.id) {
-                        current.copy(
-                            prediction = prediction,
-                            odds = oddsData,
-                            h2h = h2hList,
-                            isLoadingDetails = false,
-                            detailError = errorMsg,
-                            aiAnalysis = fallbackAi
-                        )
-                    } else {
-                        current
-                    }
+                    val current = state.selectedDetail?.takeIf { it.fixture.id == fixture.id } ?: return@update state
                     state.copy(
-                        predictionsByFixture = state.predictionsByFixture + (fixture.id to prediction),
-                        oddsByFixture = if (oddsData != null) state.oddsByFixture + (fixture.id to oddsData) else state.oddsByFixture,
-                        selectedDetail = updatedDetail,
-                        quotaInfo = apiService.lastQuotaInfo
+                        selectedDetail = current.copy(
+                            highlightlyRef = hlRef,
+                            isLoadingDetails = false,
+                            detailError = hlErr,
+                            aiAnalysis = refreshedAi
+                        )
                     )
                 }
             }
@@ -641,72 +507,26 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
     fun consultRealCornersForSelected() {
         val detail = _uiState.value.selectedDetail ?: return
         val fixture = detail.fixture
-        if (fixture.sourceProvider == DataProvider.FOOTBALL_DATA) {
-            _uiState.update { state ->
-                state.copy(
-                    selectedDetail = state.selectedDetail?.copy(
-                        isLoadingCorners = false,
-                        cornersError = "No calculable: sin datos de córners (football-data.org Free)"
-                    )
-                )
-            }
-            return
-        }
         val settings = _uiState.value.settings
-        if (settings.apiFootballKey.isBlank()) return
-
-        viewModelScope.launch {
-            _uiState.update { state ->
-                state.copy(
-                    selectedDetail = state.selectedDetail?.copy(
-                        isLoadingCorners = true,
-                        cornersError = null
-                    )
-                )
-            }
-
-            val homeRes = apiService.fetchTeamCorners(settings.apiFootballKey, fixture.homeTeam.id, fixture.season)
-            val awayRes = apiService.fetchTeamCorners(settings.apiFootballKey, fixture.awayTeam.id, fixture.season)
-
-            val homeCorners = (homeRes as? ApiResult.Success)?.data as? com.example.model.TeamCornersData
-            val awayCorners = (awayRes as? ApiResult.Success)?.data as? com.example.model.TeamCornersData
-
-            val errorMsg = when {
-                homeRes is ApiResult.Error -> homeRes.message
-                awayRes is ApiResult.Error -> awayRes.message
-                homeCorners == null || awayCorners == null -> "No calculable: sin datos de córners"
-                else -> null
-            }
-
-            val updatedPred = PredictionEngine.predict(
-                homeStats = detail.prediction.homeStats,
-                awayStats = detail.prediction.awayStats,
-                homeCorners = homeCorners,
-                awayCorners = awayCorners
-            )
-            val diScore = PredictionEngine.calculateDiScore(updatedPred, detail.h2h.size, detail.odds != null)
-            val accessLevel = if (updatedPred.hasVerifiableData) "A" else "C"
-            val refreshedAi = AiAnalysisGenerator.buildDeterministicFallback(
-                fixture = fixture,
-                prediction = updatedPred,
-                h2h = detail.h2h,
-                diScore = diScore,
-                accessLevel = accessLevel
-            )
-
-            _uiState.update { state ->
-                val updated = state.selectedDetail?.takeIf { it.fixture.id == fixture.id }?.copy(
+        val hCorners = openMatchday.getCachedTeamCorners(fixture.homeTeam.name, fixture.leagueId, fixture.season)
+        val aCorners = openMatchday.getCachedTeamCorners(fixture.awayTeam.name, fixture.leagueId, fixture.season)
+        val updatedPred = PredictionEngine.predict(detail.prediction.homeStats, detail.prediction.awayStats, hCorners, aCorners)
+        _uiState.update { state ->
+            val current = state.selectedDetail?.takeIf { it.fixture.id == fixture.id } ?: return@update state
+            state.copy(
+                predictionsByFixture = state.predictionsByFixture + (fixture.id to updatedPred),
+                selectedDetail = current.copy(
                     prediction = updatedPred,
                     isLoadingCorners = false,
-                    cornersError = errorMsg,
-                    aiAnalysis = refreshedAi
-                ) ?: state.selectedDetail
-                state.copy(
-                    predictionsByFixture = state.predictionsByFixture + (fixture.id to updatedPred),
-                    selectedDetail = updated,
-                    quotaInfo = apiService.lastQuotaInfo
+                    cornersError = if (updatedPred.cornersPrediction == null) {
+                        if (settings.highlightlyKey.isBlank()) {
+                            "No calculable: sin datos verificables de córners para estos clubes."
+                        } else {
+                            "No calculable: sin muestra suficiente de córners reales."
+                        }
+                    } else null
                 )
-            }
+            )
         }
     }
 
@@ -714,7 +534,7 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
         val detail = _uiState.value.selectedDetail ?: return
         val fixture = detail.fixture
         val prediction = detail.prediction
-        val geminiKey = _uiState.value.settings.geminiKey
+        val settings = _uiState.value.settings
         val diScore = PredictionEngine.calculateDiScore(prediction, detail.h2h.size, detail.odds != null)
         val accessLevel = if (prediction.hasVerifiableData) "A" else "C"
 
@@ -723,51 +543,51 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
                 state.copy(selectedDetail = state.selectedDetail?.copy(isLoadingAi = true))
             }
 
-            val result = if (geminiKey.isNotBlank()) {
-                val prompt = AiAnalysisGenerator.buildPrompt(
-                    fixture = fixture,
-                    prediction = prediction,
-                    h2h = detail.h2h,
-                    odds = detail.odds,
+            val prompt = AiAnalysisGenerator.buildPrompt(
+                fixture = fixture,
+                prediction = prediction,
+                h2h = detail.h2h,
+                odds = detail.odds,
+                highlightlyRef = detail.highlightlyRef,
+                diScore = diScore,
+                accessLevel = accessLevel
+            )
+
+            val aiResp = aiProviderService.generateNarrativeWithFallback(settings, prompt)
+            val result = if (aiResp != null) {
+                AiAnalysisResult(
+                    narrative = aiResp.text,
+                    providerUsed = aiResp.providerUsed,
                     diScore = diScore,
-                    accessLevel = accessLevel
+                    accessLevel = accessLevel,
+                    invalidationScenario = "Eventos de alta varianza como tarjeta roja temprana, penal fortuito, rotaciones masivas o clima severo pueden desviar el resultado respecto a las tasas históricas del modelo.",
+                    warningNote = aiResp.fallbackNote
                 )
-                val geminiText = apiService.fetchGeminiNarrative(geminiKey, prompt)
-                if (!geminiText.isNullOrBlank()) {
-                    com.example.model.AiAnalysisResult(
-                        narrative = geminiText,
-                        usedGemini = true,
-                        diScore = diScore,
-                        accessLevel = accessLevel,
-                        invalidationScenario = "Eventos de alta varianza como tarjeta roja temprana, penal fortuito, cambios tácticos extremos o clima severo pueden desviar el resultado respecto a las medias históricas del modelo."
-                    )
-                } else {
-                    AiAnalysisGenerator.buildDeterministicFallback(
-                        fixture = fixture,
-                        prediction = prediction,
-                        h2h = detail.h2h,
-                        diScore = diScore,
-                        accessLevel = accessLevel,
-                        warningNote = "No se pudo conectar con Gemini (clave inválida o cuota). Se muestra el resumen determinista local con los mismos datos reales."
-                    )
-                }
             } else {
+                val hasAnyKey = settings.geminiKey.isNotBlank() || settings.groqKey.isNotBlank() || settings.openRouterKey.isNotBlank()
                 AiAnalysisGenerator.buildDeterministicFallback(
                     fixture = fixture,
                     prediction = prediction,
                     h2h = detail.h2h,
+                    highlightlyRef = detail.highlightlyRef,
                     diScore = diScore,
                     accessLevel = accessLevel,
-                    warningNote = "Gemini Key no configurada en Ajustes. Se muestra el resumen determinista local."
+                    warningNote = if (hasAnyKey) {
+                        "Ningún proveedor IA respondió (clave o cuota). Se muestra el resumen local determinista con los mismos cálculos reales."
+                    } else {
+                        "Sin claves IA configuradas en Ajustes. Se muestra el resumen local determinista con los mismos cálculos reales."
+                    }
                 )
             }
 
             _uiState.update { state ->
-                val updated = state.selectedDetail?.takeIf { it.fixture.id == fixture.id }?.copy(
-                    aiAnalysis = result,
-                    isLoadingAi = false
-                ) ?: state.selectedDetail
-                state.copy(selectedDetail = updated)
+                val current = state.selectedDetail?.takeIf { it.fixture.id == fixture.id } ?: return@update state
+                state.copy(
+                    selectedDetail = current.copy(
+                        aiAnalysis = result,
+                        isLoadingAi = false
+                    )
+                )
             }
         }
     }

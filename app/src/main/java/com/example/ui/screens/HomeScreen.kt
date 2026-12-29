@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -79,6 +80,7 @@ fun HomeScreen(
     onOpenDetail: (FixtureItem) -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSources: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val groupedFixtures = remember(uiState.fixtures, uiState.selectedLeagueId) {
@@ -96,9 +98,9 @@ fun HomeScreen(
             .background(BgMain)
     ) {
         HomeTopBar(
-            providerLabel = uiState.settings.dataProvider.shortLabel,
             isLoading = uiState.isLoadingHome,
             onRefresh = onRefresh,
+            onOpenSources = onOpenSources,
             onOpenSettings = onOpenSettings
         )
 
@@ -145,37 +147,17 @@ fun HomeScreen(
             }
         }
 
-        // Status / quota / error bar
+        // Status / error bar
         StatusBannerBar(
             fixturesCount = uiState.fixtures.size,
             seasonLabel = uiState.effectiveSeasonLabel,
-            quotaRemaining = uiState.quotaInfo.remaining,
-            quotaLimit = uiState.quotaInfo.limit,
-            quotaUnit = if (uiState.settings.dataProvider == com.example.model.DataProvider.FOOTBALL_DATA) "/min" else "/día",
-            isLoading = uiState.isLoadingHome || uiState.isLoadingStatsBatch,
+            isLoading = uiState.isLoadingHome,
             errorMessage = uiState.homeError,
             onRetry = onRefresh
         )
 
         // Content
         when {
-            !uiState.settings.hasActiveProviderKey -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EmptyOrErrorCard(
-                        title = stringResource(R.string.msg_api_key_required_title),
-                        message = stringResource(R.string.msg_api_key_required_body),
-                        primaryButtonLabel = stringResource(R.string.action_open_settings),
-                        onPrimaryClick = onOpenSettings,
-                        primaryTestTag = "setup_api_key_button"
-                    )
-                }
-            }
-
             uiState.isLoadingHome && uiState.fixtures.isEmpty() -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -187,9 +169,11 @@ fun HomeScreen(
                     ) {
                         CircularProgressIndicator(color = AccentCyan)
                         Text(
-                            text = "Consultando ${uiState.settings.dataProvider.shortLabel} (7 competiciones)...",
+                            text = "Descubriendo CSV de Open Matchday y respaldo OpenFootball...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp)
                         )
                     }
                 }
@@ -278,9 +262,9 @@ fun HomeScreen(
 
 @Composable
 fun HomeTopBar(
-    providerLabel: String,
     isLoading: Boolean,
     onRefresh: () -> Unit,
+    onOpenSources: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     Row(
@@ -300,11 +284,21 @@ fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Poisson · Dixon-Coles · $providerLabel",
+                text = "Open Matchday · Poisson · Dixon-Coles",
                 style = MaterialTheme.typography.bodySmall,
                 color = AccentCyan,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(
+            onClick = onOpenSources,
+            modifier = Modifier.testTag("topbar_sources_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Hub,
+                contentDescription = stringResource(R.string.cd_sources),
+                tint = AccentCyan
             )
         }
         IconButton(
@@ -378,9 +372,6 @@ fun FilterPill(
 private fun StatusBannerBar(
     fixturesCount: Int,
     seasonLabel: String,
-    quotaRemaining: Int?,
-    quotaLimit: Int?,
-    quotaUnit: String,
     isLoading: Boolean,
     errorMessage: String?,
     onRetry: () -> Unit
@@ -408,10 +399,7 @@ private fun StatusBannerBar(
                     text = if (errorMessage != null) {
                         errorMessage
                     } else {
-                        val quotaText = if (quotaRemaining != null) {
-                            " · Cuota: $quotaRemaining/${quotaLimit ?: 10}$quotaUnit"
-                        } else ""
-                        "$fixturesCount partidos · Temp. $seasonLabel$quotaText"
+                        "$fixturesCount partidos · Temp. $seasonLabel · Datos reales sin API key"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (errorMessage != null) TextPrimary else TextSecondary,
@@ -420,7 +408,7 @@ private fun StatusBannerBar(
                 )
                 if (isLoading && errorMessage == null) {
                     Text(
-                        text = "Calculando estadísticas reales...",
+                        text = "Actualizando estadísticas y córners reales...",
                         style = MaterialTheme.typography.labelSmall,
                         color = AccentCyan
                     )
@@ -528,7 +516,16 @@ fun MatchPredictionCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = AccentCyan
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = fixture.sourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AccentCyan,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(AccentCyan.copy(alpha = 0.12f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                     Text(
                         text = fixture.statusShort,
                         style = MaterialTheme.typography.labelSmall,

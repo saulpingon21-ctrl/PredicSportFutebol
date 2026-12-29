@@ -1,35 +1,62 @@
 package com.example.model
 
-enum class DataProvider(val id: String, val label: String, val shortLabel: String) {
-    FOOTBALL_DATA("football_data", "football-data.org v4 (Gratis)", "football-data.org"),
-    API_FOOTBALL("api_football", "API-Football v3", "API-Football");
+enum class DataSourceType(val id: String, val label: String, val shortLabel: String) {
+    OPEN_MATCHDAY("open_matchday", "Open Matchday", "Open Matchday"),
+    HIGHLIGHTLY("highlightly", "Highlightly", "Highlightly"),
+    OPEN_FOOTBALL("open_football", "OpenFootball", "OpenFootball"),
+    OPEN_PLAY("open_play", "OpenPlay (histórico)", "OpenPlay (histórico)")
+}
+
+enum class SourceState(val label: String) {
+    CONNECTED("Conectada"),
+    BACKUP("Respaldo"),
+    HISTORICAL("Histórico"),
+    NOT_CONFIGURED("No configurada"),
+    ERROR("Error"),
+    QUOTA_EXCEEDED("Cuota agotada")
+}
+
+data class SourceHealth(
+    val source: DataSourceType,
+    val state: SourceState,
+    val detail: String,
+    val itemCount: Int = 0,
+    val updatedAtLabel: String? = null
+)
+
+enum class AiProvider(val id: String, val label: String) {
+    GEMINI("gemini", "Gemini Flash"),
+    GROQ("groq", "Groq"),
+    OPEN_ROUTER("openrouter", "OpenRouter"),
+    LOCAL("local", "Local determinista");
 
     companion object {
-        fun fromId(id: String?): DataProvider =
-            entries.find { it.id == id } ?: FOOTBALL_DATA
+        fun fromId(id: String?): AiProvider =
+            entries.find { it.id == id } ?: GEMINI
     }
 }
 
 enum class LeagueConfig(
     val id: Int,
-    val footballDataCode: String,
+    val openMatchdayFolder: String,
+    val openFootballFile: String,
     val displayName: String,
     val shortName: String,
     val country: String,
     val flagEmoji: String
 ) {
-    PREMIER_LEAGUE(39, "PL", "Premier League", "Premier", "Inglaterra", "🏴"),
-    LALIGA(140, "PD", "LaLiga EA Sports", "LaLiga", "España", "🇪🇸"),
-    SERIE_A(135, "SA", "Serie A", "Serie A", "Italia", "🇮🇹"),
-    BUNDESLIGA(78, "BL1", "Bundesliga", "Bundesliga", "Alemania", "🇩🇪"),
-    LIGUE_1(61, "FL1", "Ligue 1", "Ligue 1", "Francia", "🇫🇷"),
-    PRIMEIRA_LIGA(94, "PPL", "Primeira Liga", "Portugal", "Portugal", "🇵🇹"),
-    CHAMPIONS_LEAGUE(2, "CL", "UEFA Champions League", "Champions", "Europa", "🏆");
+    PREMIER_LEAGUE(39, "ENG_1_premier-league", "en.1.json", "Premier League", "Premier", "Inglaterra", "🏴"),
+    LALIGA(140, "ESP_1_la-liga", "es.1.json", "LaLiga EA Sports", "LaLiga", "España", "🇪🇸"),
+    SERIE_A(135, "ITA_1_serie-a", "it.1.json", "Serie A", "Serie A", "Italia", "🇮🇹"),
+    BUNDESLIGA(78, "GER_1_bundesliga", "de.1.json", "Bundesliga", "Bundesliga", "Alemania", "🇩🇪"),
+    LIGUE_1(61, "FRA_1_ligue-1", "fr.1.json", "Ligue 1", "Ligue 1", "Francia", "🇫🇷"),
+    PRIMEIRA_LIGA(94, "POR_1_primeira-liga", "pt.1.json", "Primeira Liga", "Portugal", "Portugal", "🇵🇹"),
+    CHAMPIONS_LEAGUE(2, "UEFA_1_champions-league", "", "UEFA Champions League", "Champions", "Europa", "🏆");
 
     companion object {
         fun fromId(id: Int): LeagueConfig? = entries.find { it.id == id }
-        fun fromFootballDataCode(code: String): LeagueConfig? =
-            entries.find { it.footballDataCode.equals(code, ignoreCase = true) }
+        fun fromOpenMatchdayFolder(folder: String): LeagueConfig? =
+            entries.find { it.openMatchdayFolder.equals(folder, ignoreCase = true) }
     }
 }
 
@@ -78,10 +105,11 @@ data class FixtureItem(
     val awayTeam: TeamInfo,
     val homeGoals: Int? = null,
     val awayGoals: Int? = null,
-    val sourceProvider: DataProvider = DataProvider.FOOTBALL_DATA
+    val sourceType: DataSourceType = DataSourceType.OPEN_MATCHDAY,
+    val sourceLabel: String = DataSourceType.OPEN_MATCHDAY.label
 ) {
     val isFinished: Boolean
-        get() = statusShort in setOf("FT", "AET", "PEN", "FINISHED")
+        get() = statusShort in setOf("FT", "AET", "PEN", "FINISHED") && homeGoals != null && awayGoals != null
 }
 
 data class TeamGoalStats(
@@ -94,6 +122,24 @@ data class TeamGoalStats(
     val goalsAgainst: Int
 )
 
+/**
+ * Extended verified match averages from Open Matchday CSV or Highlightly box-score.
+ * Any missing value MUST remain null (never 0).
+ */
+data class TeamExtendedStats(
+    val teamName: String,
+    val sampleMatches: Int,
+    val avgShots: Double? = null,
+    val avgShotsOnTarget: Double? = null,
+    val avgCorners: Double? = null,
+    val avgFouls: Double? = null,
+    val avgYellowCards: Double? = null,
+    val avgRedCards: Double? = null,
+    val avgPossession: Double? = null,
+    val avgXg: Double? = null,
+    val sourceLabel: String = DataSourceType.OPEN_MATCHDAY.label
+)
+
 data class HeadToHeadMatch(
     val fixtureId: Int,
     val isoDate: String,
@@ -104,7 +150,8 @@ data class HeadToHeadMatch(
     val awayTeamId: Int,
     val homeGoals: Int,
     val awayGoals: Int,
-    val leagueName: String
+    val leagueName: String,
+    val sourceLabel: String = DataSourceType.OPEN_MATCHDAY.label
 )
 
 data class TeamCornersData(
@@ -124,7 +171,35 @@ data class MatchOdds(
     val bttsNo: Double? = null,
     val over95Corners: Double? = null,
     val under95Corners: Double? = null,
-    val bookmakerName: String? = null
+    val bookmakerName: String? = null,
+    val sourceLabel: String = DataSourceType.OPEN_MATCHDAY.label
+)
+
+data class HighlightlyReference(
+    val matchId: String,
+    val homeProbPct: Int? = null,
+    val drawProbPct: Int? = null,
+    val awayProbPct: Int? = null,
+    val summaryNote: String? = null,
+    val statsPairs: List<Pair<String, String>> = emptyList()
+)
+
+data class OpenPlayReleaseInfo(
+    val tagName: String,
+    val name: String,
+    val publishedAt: String,
+    val assetNames: List<String>
+)
+
+data class OpenPlayBacktestSummary(
+    val fileName: String,
+    val rowCount: Int,
+    val hasXg: Boolean,
+    val leaguesDetected: List<String>,
+    val avgGoalsPerMatch: Double?,
+    val homeWinRatePct: Int?,
+    val drawRatePct: Int?,
+    val awayWinRatePct: Int?
 )
 
 data class ExactScorePrediction(
@@ -202,6 +277,9 @@ data class MatchDetailBundle(
     val fixture: FixtureItem,
     val prediction: MatchPrediction,
     val odds: MatchOdds? = null,
+    val homeExtendedStats: TeamExtendedStats? = null,
+    val awayExtendedStats: TeamExtendedStats? = null,
+    val highlightlyRef: HighlightlyReference? = null,
     val h2h: List<HeadToHeadMatch> = emptyList(),
     val isLoadingCorners: Boolean = false,
     val cornersError: String? = null,
@@ -220,28 +298,29 @@ enum class EvidenceTag(val emoji: String, val label: String) {
 
 data class AiAnalysisResult(
     val narrative: String,
-    val usedGemini: Boolean,
+    val providerUsed: AiProvider,
     val diScore: Int,
     val accessLevel: String,
     val invalidationScenario: String,
     val warningNote: String? = null
 )
 
-data class ApiQuotaInfo(
-    val remaining: Int? = null,
-    val limit: Int? = null
-)
-
 data class AppSettings(
-    val dataProvider: DataProvider = DataProvider.FOOTBALL_DATA,
-    val footballDataKey: String = "",
-    val apiFootballKey: String = "",
+    val highlightlyKey: String = "",
+    val highlightlyBaseUrl: String = DEFAULT_HIGHLIGHTLY_BASE_URL,
     val geminiKey: String = "",
+    val groqKey: String = "",
+    val openRouterKey: String = "",
+    val primaryAiProvider: AiProvider = AiProvider.GEMINI,
     val season: Int = 2026
 ) {
-    val hasActiveProviderKey: Boolean
-        get() = when (dataProvider) {
-            DataProvider.FOOTBALL_DATA -> footballDataKey.isNotBlank()
-            DataProvider.API_FOOTBALL -> apiFootballKey.isNotBlank()
-        }
+    val seasonCode: String
+        get() = "${season % 100}${(season + 1) % 100}"
+
+    val seasonFolder: String
+        get() = "$season-${(season + 1) % 100}"
+
+    companion object {
+        const val DEFAULT_HIGHLIGHTLY_BASE_URL = "https://soccer.highlightly.net"
+    }
 }
