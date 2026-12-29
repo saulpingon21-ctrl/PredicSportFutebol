@@ -30,6 +30,8 @@
     <string name="action_import_openplay">Importar CSV/JSON OpenPlay</string>
     <string name="action_consult_corners">Recalcular córners reales</string>
     <string name="action_generate_ai">Generar análisis IA</string>
+    <string name="action_retry_ai">Reintentar IA</string>
+    <string name="action_test_ai">Probar conexión IA</string>
 
     <string name="msg_no_verifiable_data">No calculable: sin datos verificables</string>
     <string name="msg_corners_unavailable">No calculable: sin datos verificables</string>
@@ -49,8 +51,8 @@
     <string name="sources_title">Centro de fuentes</string>
     <string name="settings_highlightly_key_label">Highlightly API Key (opcional, x-rapidapi-key)</string>
     <string name="settings_highlightly_url_label">Highlightly Base URL</string>
-    <string name="settings_gemini_label">Gemini API Key (opcional, formato AIza...)</string>
-    <string name="settings_groq_label">Groq API Key (opcional)</string>
-    <string name="settings_openrouter_label">OpenRouter API Key (opcional)</string>
+    <string name="settings_gemini_label">Gemini API Key (AQ. o AIza...)</string>
+    <string name="settings_groq_label">Groq API Key (gsk_...)</string>
+    <string name="settings_openrouter_label">OpenRouter API Key (sk-or-...)</string>
     <string name="settings_season_label">Temporada inicio (ej. 2026 = 2026/27)</string>
 </resources>

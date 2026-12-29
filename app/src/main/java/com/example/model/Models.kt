@@ -25,10 +25,10 @@ data class SourceHealth(
 )
 
 enum class AiProvider(val id: String, val label: String) {
-    GEMINI("gemini", "Gemini Flash"),
+    GEMINI("gemini", "Gemini"),
     GROQ("groq", "Groq"),
     OPEN_ROUTER("openrouter", "OpenRouter"),
-    LOCAL("local", "Local determinista");
+    LOCAL("local", "Resumen local determinista");
 
     companion object {
         fun fromId(id: String?): AiProvider =

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +75,10 @@ fun SettingsScreen(
     onClearCache: () -> Unit,
     onRetry: () -> Unit,
     onOpenSources: () -> Unit,
+    isTestingAi: Boolean = false,
+    aiTestStatus: String? = null,
+    aiTestSuccess: Boolean = false,
+    onTestAiConnection: (geminiKey: String, groqKey: String, openRouterKey: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var highlightlyKey by remember(currentSettings.highlightlyKey) { mutableStateOf(currentSettings.highlightlyKey) }
@@ -308,23 +315,89 @@ fun SettingsScreen(
                             .testTag("settings_openrouter_input")
                     )
 
-                    Surface(
-                        onClick = { showKeys = !showKeys },
-                        shape = RoundedCornerShape(10.dp),
-                        color = BgCardDark,
-                        border = BorderStroke(1.dp, BorderSlate),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_toggle_visibility")
+                    Text(
+                        text = "Formatos admitidos: Gemini (AQ. o AIza...), Groq (gsk_...) y OpenRouter (sk-or-...).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            onClick = { showKeys = !showKeys },
+                            shape = RoundedCornerShape(10.dp),
+                            color = BgCardDark,
+                            border = BorderStroke(1.dp, BorderSlate),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_toggle_visibility")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (showKeys) "Ocultar claves" else "Mostrar claves",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AccentCyan,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                if (!isTestingAi) {
+                                    onTestAiConnection(geminiKey.trim(), groqKey.trim(), openRouterKey.trim())
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = FavoriteGreen.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, FavoriteGreen.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_test_ai_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isTestingAi) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = FavoriteGreen,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    text = stringResource(R.string.action_test_ai),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = FavoriteGreen,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    if (aiTestStatus != null) {
+                        val statusColor = if (aiTestSuccess) FavoriteGreen else LossRed
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = statusColor.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (showKeys) "Ocultar claves" else "Mostrar claves",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AccentCyan
+                                text = aiTestStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = statusColor,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                     }

@@ -55,6 +55,9 @@ data class MainUiState(
     val openPlayError: String? = null,
     val isCheckingSources: Boolean = false,
     val selectedDetail: MatchDetailBundle? = null,
+    val isTestingAi: Boolean = false,
+    val aiTestStatus: String? = null,
+    val aiTestSuccess: Boolean = false,
     val feedbackBanner: String? = null
 ) {
     val effectiveSeasonLabel: String
@@ -164,6 +167,25 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
         openMatchday.clearCache()
         highlightly.clearCache()
         openFootball.clearCache()
+        aiProviderService.clearCache()
+    }
+
+    fun testAiConnection(
+        geminiKey: String,
+        groqKey: String,
+        openRouterKey: String
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTestingAi = true, aiTestStatus = null) }
+            val result = aiProviderService.testConnection(geminiKey, groqKey, openRouterKey)
+            _uiState.update {
+                it.copy(
+                    isTestingAi = false,
+                    aiTestStatus = result.summary,
+                    aiTestSuccess = result.isSuccess
+                )
+            }
+        }
     }
 
     /**
@@ -553,7 +575,12 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
                 accessLevel = accessLevel
             )
 
-            val aiResp = aiProviderService.generateNarrativeWithFallback(settings, prompt)
+            val outcome = aiProviderService.generateNarrativeWithDiagnostics(
+                settings = settings,
+                systemInstruction = AiAnalysisGenerator.SYSTEM_INSTRUCTION,
+                userPrompt = prompt
+            )
+            val aiResp = outcome.response
             val result = if (aiResp != null) {
                 AiAnalysisResult(
                     narrative = aiResp.text,
@@ -561,10 +588,9 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
                     diScore = diScore,
                     accessLevel = accessLevel,
                     invalidationScenario = "Eventos de alta varianza como tarjeta roja temprana, penal fortuito, rotaciones masivas o clima severo pueden desviar el resultado respecto a las tasas históricas del modelo.",
-                    warningNote = aiResp.fallbackNote
+                    warningNote = aiResp.diagnosticLine?.let { "Respaldo automático (${aiResp.modelUsed}) · $it" }
                 )
             } else {
-                val hasAnyKey = settings.geminiKey.isNotBlank() || settings.groqKey.isNotBlank() || settings.openRouterKey.isNotBlank()
                 AiAnalysisGenerator.buildDeterministicFallback(
                     fixture = fixture,
                     prediction = prediction,
@@ -572,11 +598,7 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
                     highlightlyRef = detail.highlightlyRef,
                     diScore = diScore,
                     accessLevel = accessLevel,
-                    warningNote = if (hasAnyKey) {
-                        "Ningún proveedor IA respondió (clave o cuota). Se muestra el resumen local determinista con los mismos cálculos reales."
-                    } else {
-                        "Sin claves IA configuradas en Ajustes. Se muestra el resumen local determinista con los mismos cálculos reales."
-                    }
+                    warningNote = outcome.diagnosticLine
                 )
             }
 

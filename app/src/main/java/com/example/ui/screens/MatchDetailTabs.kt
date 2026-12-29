@@ -718,23 +718,50 @@ fun AiAnalysisTabContent(
                             MetricPill("1X2", "${pred.pctHome}/${pred.pctDraw}/${pred.pctAway}", FavoriteGreen, Modifier.weight(1f))
                         }
                     }
-                    Button(
-                        onClick = onGenerateAi,
-                        enabled = !bundle.isLoadingAi,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgMain),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("generate_ai_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (bundle.isLoadingAi) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = BgMain, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onGenerateAi,
+                            enabled = !bundle.isLoadingAi,
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgMain),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .testTag("generate_ai_button")
+                        ) {
+                            if (bundle.isLoadingAi) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = BgMain, strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = stringResource(R.string.action_generate_ai),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
                         }
-                        Text(
-                            text = stringResource(R.string.action_generate_ai),
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Surface(
+                            onClick = { if (!bundle.isLoadingAi) onGenerateAi() },
+                            shape = RoundedCornerShape(12.dp),
+                            color = BgCardDark,
+                            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .testTag("retry_ai_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_retry_ai),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AccentCyan,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -771,11 +798,19 @@ fun AiAnalysisTabContent(
                             color = if (ai.providerUsed != com.example.model.AiProvider.LOCAL) FavoriteGreen else AccentCyan
                         )
                         if (ai.warningNote != null) {
-                            Text(
-                                text = ai.warningNote,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = WarningAmber
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = WarningAmber.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = ai.warningNote,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarningAmber,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
                         Text(
                             text = ai.narrative,

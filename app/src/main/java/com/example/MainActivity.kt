@@ -240,7 +240,11 @@ fun PredicSportApp(
                             viewModel.refreshAllData(forceRefresh = true)
                             navController.popBackStack()
                         },
-                        onOpenSources = { navController.navigate(ROUTE_SOURCES) }
+                        onOpenSources = { navController.navigate(ROUTE_SOURCES) },
+                        isTestingAi = uiState.isTestingAi,
+                        aiTestStatus = uiState.aiTestStatus,
+                        aiTestSuccess = uiState.aiTestSuccess,
+                        onTestAiConnection = viewModel::testAiConnection
                     )
                 }
 

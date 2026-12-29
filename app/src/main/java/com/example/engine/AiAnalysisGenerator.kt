@@ -15,6 +15,13 @@ import java.util.Locale
  */
 object AiAnalysisGenerator {
 
+    const val SYSTEM_INSTRUCTION =
+        "Eres un analista deportivo riguroso de FUTBOL PREDICTS OMEGA v7. " +
+            "Redacta en español claro y conciso. " +
+            "NO recalcules ni modifiques ningún número recibido. " +
+            "NO inventes lesiones, alineaciones, árbitros, xG, rachas ni cuotas. " +
+            "NO recomiendes apuestas, montos, boletos ni estrategias."
+
     fun buildPrompt(
         fixture: FixtureItem,
         prediction: MatchPrediction,
