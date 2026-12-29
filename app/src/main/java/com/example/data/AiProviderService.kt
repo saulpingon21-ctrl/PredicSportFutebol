@@ -70,10 +70,10 @@ class AiProviderService {
             return@withContext AiFallbackResult(response = null, diagnosticLine = null)
         }
 
-        // Default order: Gemini -> Groq -> OpenRouter, honoring explicit primary selection first.
+        // Default order: Groq -> OpenRouter -> Gemini, honoring explicit primary selection first.
         val chain = buildList {
             add(settings.primaryAiProvider)
-            listOf(AiProvider.GEMINI, AiProvider.GROQ, AiProvider.OPEN_ROUTER).forEach {
+            listOf(AiProvider.GROQ, AiProvider.OPEN_ROUTER, AiProvider.GEMINI).forEach {
                 if (it !in this) add(it)
             }
         }

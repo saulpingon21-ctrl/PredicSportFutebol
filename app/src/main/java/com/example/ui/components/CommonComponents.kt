@@ -16,23 +16,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,7 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.example.R
+import com.example.data.TeamLogoResolver
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentCyanDeep
@@ -86,6 +90,13 @@ fun TeamLogoImage(
     size: Dp = 30.dp,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val resolvedUrl = remember(logoUrl, teamName) {
+        if (logoUrl.isNotBlank()) logoUrl else TeamLogoResolver.resolveLogoUrl(teamName)
+    }
+    val initials = remember(teamName) { TeamLogoResolver.extractInitials(teamName) }
+    val badgeColor = remember(teamName) { Color(TeamLogoResolver.deterministicColorArgb(teamName)) }
+
     Box(
         modifier = modifier
             .size(size)
@@ -94,39 +105,108 @@ fun TeamLogoImage(
             .border(1.dp, BorderSlate, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        if (logoUrl.isNotBlank()) {
+        if (resolvedUrl.isNotBlank()) {
+            val request = remember(context, resolvedUrl) {
+                ImageRequest.Builder(context)
+                    .data(resolvedUrl)
+                    .crossfade(true)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .memoryCacheKey(resolvedUrl)
+                    .diskCacheKey(resolvedUrl)
+                    .build()
+            }
             SubcomposeAsyncImage(
-                model = logoUrl,
+                model = request,
                 contentDescription = stringResource(R.string.cd_team_logo, teamName),
                 modifier = Modifier
-                    .size(size - 6.dp)
-                    .padding(1.dp),
+                    .size(size - 4.dp)
+                    .clip(CircleShape),
                 contentScale = ContentScale.Fit,
                 loading = {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(size * 0.55f)
-                    )
+                    TeamLogoLoadingPlaceholder(initials = initials, size = size)
                 },
                 error = {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(size * 0.55f)
+                    TeamInitialsBadge(
+                        initials = initials,
+                        backgroundColor = badgeColor,
+                        size = size,
+                        contentDescription = stringResource(R.string.cd_team_logo, teamName)
                     )
                 }
             )
         } else {
-            Icon(
-                imageVector = Icons.Rounded.Shield,
-                contentDescription = stringResource(R.string.cd_team_logo, teamName),
-                tint = TextSecondary,
-                modifier = Modifier.size(size * 0.55f)
+            TeamInitialsBadge(
+                initials = initials,
+                backgroundColor = badgeColor,
+                size = size,
+                contentDescription = stringResource(R.string.cd_team_logo, teamName)
             )
         }
+    }
+}
+
+@Composable
+private fun TeamLogoLoadingPlaceholder(
+    initials: String,
+    size: Dp
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(BgCardDark),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = initials,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (size.value * 0.34f).coerceIn(9f, 14f).sp,
+                color = TextSecondary.copy(alpha = 0.55f)
+            ),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun TeamInitialsBadge(
+    initials: String,
+    backgroundColor: Color,
+    size: Dp,
+    contentDescription: String?
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        backgroundColor,
+                        backgroundColor.copy(alpha = 0.78f)
+                    )
+                )
+            )
+            .border(1.dp, BorderSlate, CircleShape)
+            .semantics {
+                if (!contentDescription.isNullOrBlank()) {
+                    this.contentDescription = contentDescription
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = initials,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = (size.value * 0.36f).coerceIn(10f, 15f).sp,
+                color = Color.White,
+                letterSpacing = 0.4.sp
+            ),
+            maxLines = 1
+        )
     }
 }
 

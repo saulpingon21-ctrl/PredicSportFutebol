@@ -91,19 +91,19 @@ fun MatchDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    TeamLogoImage(bundle.fixture.homeTeam.logoUrl, bundle.fixture.homeTeam.name, 26.dp)
-                    Spacer(Modifier.width(6.dp))
+                    TeamLogoImage(bundle.fixture.homeTeam.logoUrl, bundle.fixture.homeTeam.name, 38.dp)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = "${bundle.fixture.homeTeam.name} — ${bundle.fixture.awayTeam.name}",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(Modifier.width(6.dp))
-                    TeamLogoImage(bundle.fixture.awayTeam.logoUrl, bundle.fixture.awayTeam.name, 26.dp)
+                    Spacer(Modifier.width(8.dp))
+                    TeamLogoImage(bundle.fixture.awayTeam.logoUrl, bundle.fixture.awayTeam.name, 38.dp)
                 }
             } else {
                 Spacer(Modifier.weight(1f))

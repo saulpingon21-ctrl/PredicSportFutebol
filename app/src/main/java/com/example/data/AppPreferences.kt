@@ -16,7 +16,7 @@ class AppPreferences(context: Context) {
         val geminiKey = prefs.getString(KEY_GEMINI, "").orEmpty().trim()
         val groqKey = prefs.getString(KEY_GROQ, "").orEmpty().trim()
         val openRouterKey = prefs.getString(KEY_OPEN_ROUTER, "").orEmpty().trim()
-        val primaryAi = AiProvider.fromId(prefs.getString(KEY_PRIMARY_AI, AiProvider.GEMINI.id))
+        val primaryAi = AiProvider.fromId(prefs.getString(KEY_PRIMARY_AI, AiProvider.GROQ.id))
         val season = prefs.getInt(KEY_SEASON, DEFAULT_SEASON)
 
         return AppSettings(

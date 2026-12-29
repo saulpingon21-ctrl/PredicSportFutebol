@@ -10,6 +10,7 @@ import com.example.data.HighlightlyService
 import com.example.data.OpenFootballService
 import com.example.data.OpenMatchdayService
 import com.example.data.OpenPlayService
+import com.example.data.TeamLogoResolver
 import com.example.engine.AiAnalysisGenerator
 import com.example.engine.PredictionEngine
 import com.example.model.AiAnalysisResult
@@ -83,6 +84,7 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     init {
+        TeamLogoResolver.init(application)
         refreshAllData(forceRefresh = false)
     }
 
@@ -168,6 +170,7 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
         highlightly.clearCache()
         openFootball.clearCache()
         aiProviderService.clearCache()
+        TeamLogoResolver.clearHighlightlyLogos()
     }
 
     fun testAiConnection(
@@ -513,8 +516,25 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
                 )
                 _uiState.update { state ->
                     val current = state.selectedDetail?.takeIf { it.fixture.id == fixture.id } ?: return@update state
+                    val updatedFixture = if (hlRef?.homeLogoUrl != null || hlRef?.awayLogoUrl != null) {
+                        current.fixture.copy(
+                            homeTeam = current.fixture.homeTeam.copy(
+                                logoUrl = hlRef.homeLogoUrl ?: current.fixture.homeTeam.logoUrl
+                            ),
+                            awayTeam = current.fixture.awayTeam.copy(
+                                logoUrl = hlRef.awayLogoUrl ?: current.fixture.awayTeam.logoUrl
+                            )
+                        )
+                    } else current.fixture
                     state.copy(
+                        fixtures = if (updatedFixture !== current.fixture) {
+                            state.fixtures.map { if (it.id == updatedFixture.id) updatedFixture else it }
+                        } else state.fixtures,
+                        results = if (updatedFixture !== current.fixture) {
+                            state.results.map { if (it.id == updatedFixture.id) updatedFixture else it }
+                        } else state.results,
                         selectedDetail = current.copy(
+                            fixture = updatedFixture,
                             highlightlyRef = hlRef,
                             isLoadingDetails = false,
                             detailError = hlErr,

@@ -129,13 +129,36 @@ fun AnalysisSummaryScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Text(
-                                text = "${fixture.homeTeam.name} vs ${fixture.awayTeam.name}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TeamLogoImage(fixture.homeTeam.logoUrl, fixture.homeTeam.name, 28.dp)
+                                Text(
+                                    text = fixture.homeTeam.name,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "VS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    text = fixture.awayTeam.name,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TeamLogoImage(fixture.awayTeam.logoUrl, fixture.awayTeam.name, 28.dp)
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -354,7 +377,7 @@ fun ResultsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        TeamLogoImage(match.homeTeam.logoUrl, match.homeTeam.name, 26.dp)
+                                        TeamLogoImage(match.homeTeam.logoUrl, match.homeTeam.name, 28.dp)
                                         Text(
                                             text = match.homeTeam.name,
                                             style = MaterialTheme.typography.titleSmall,
@@ -393,7 +416,7 @@ fun ResultsScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        TeamLogoImage(match.awayTeam.logoUrl, match.awayTeam.name, 26.dp)
+                                        TeamLogoImage(match.awayTeam.logoUrl, match.awayTeam.name, 28.dp)
                                     }
                                 }
                             }

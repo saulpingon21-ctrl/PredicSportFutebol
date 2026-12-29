@@ -370,7 +370,11 @@ class OpenMatchdayService {
                     homePossession = col(cols, "home_possession")?.toDoubleOrNull(),
                     awayPossession = col(cols, "away_possession")?.toDoubleOrNull(),
                     homeXg = col(cols, "home_xg")?.toDoubleOrNull(),
-                    awayXg = col(cols, "away_xg")?.toDoubleOrNull()
+                    awayXg = col(cols, "away_xg")?.toDoubleOrNull(),
+                    homeLogoUrl = firstCol(cols, header, HOME_LOGO_COLS),
+                    awayLogoUrl = firstCol(cols, header, AWAY_LOGO_COLS),
+                    homeTeamIdRaw = firstCol(cols, header, HOME_ID_COLS),
+                    awayTeamIdRaw = firstCol(cols, header, AWAY_ID_COLS)
                 )
             )
         }
@@ -407,8 +411,24 @@ class OpenMatchdayService {
                     statusLong = "Programado",
                     venueName = null,
                     round = col(cols, "gw")?.let { "Jornada $it" },
-                    homeTeam = TeamInfo(stableId(home), home, ""),
-                    awayTeam = TeamInfo(stableId(away), away, ""),
+                    homeTeam = TeamInfo(
+                        id = stableId(home),
+                        name = home,
+                        logoUrl = TeamLogoResolver.resolveLogoUrl(
+                            teamName = home,
+                            csvLogoUrl = firstCol(cols, header, HOME_LOGO_COLS),
+                            csvTeamId = firstCol(cols, header, HOME_ID_COLS)
+                        )
+                    ),
+                    awayTeam = TeamInfo(
+                        id = stableId(away),
+                        name = away,
+                        logoUrl = TeamLogoResolver.resolveLogoUrl(
+                            teamName = away,
+                            csvLogoUrl = firstCol(cols, header, AWAY_LOGO_COLS),
+                            csvTeamId = firstCol(cols, header, AWAY_ID_COLS)
+                        )
+                    ),
                     sourceType = DataSourceType.OPEN_MATCHDAY,
                     sourceLabel = DataSourceType.OPEN_MATCHDAY.label
                 )
@@ -515,7 +535,11 @@ class OpenMatchdayService {
         val homePossession: Double?,
         val awayPossession: Double?,
         val homeXg: Double?,
-        val awayXg: Double?
+        val awayXg: Double?,
+        val homeLogoUrl: String? = null,
+        val awayLogoUrl: String? = null,
+        val homeTeamIdRaw: String? = null,
+        val awayTeamIdRaw: String? = null
     ) {
         fun toFixtureItem(): FixtureItem = FixtureItem(
             id = fixtureId,
@@ -530,8 +554,16 @@ class OpenMatchdayService {
             statusLong = "Finalizado",
             venueName = null,
             round = round,
-            homeTeam = TeamInfo(stableId(home), home, ""),
-            awayTeam = TeamInfo(stableId(away), away, ""),
+            homeTeam = TeamInfo(
+                id = stableId(home),
+                name = home,
+                logoUrl = TeamLogoResolver.resolveLogoUrl(home, homeLogoUrl, homeTeamIdRaw)
+            ),
+            awayTeam = TeamInfo(
+                id = stableId(away),
+                name = away,
+                logoUrl = TeamLogoResolver.resolveLogoUrl(away, awayLogoUrl, awayTeamIdRaw)
+            ),
             homeGoals = ftHome,
             awayGoals = ftAway,
             sourceType = DataSourceType.OPEN_MATCHDAY,
@@ -541,6 +573,19 @@ class OpenMatchdayService {
 
     companion object {
         const val RAW_BASE = "https://raw.githubusercontent.com/oladeeayo/open-matchday/master/"
+
+        private val HOME_LOGO_COLS = listOf("home_logo", "home_crest", "home_image", "home_badge", "home_team_logo", "logo_home")
+        private val AWAY_LOGO_COLS = listOf("away_logo", "away_crest", "away_image", "away_badge", "away_team_logo", "logo_away")
+        private val HOME_ID_COLS = listOf("home_team_id", "home_id", "home_api_id")
+        private val AWAY_ID_COLS = listOf("away_team_id", "away_id", "away_api_id")
+
+        private fun firstCol(row: List<String>, header: Map<String, Int>, names: List<String>): String? {
+            for (name in names) {
+                val value = header[name]?.let { idx -> row.getOrNull(idx)?.trim()?.takeIf { it.isNotEmpty() } }
+                if (value != null) return value
+            }
+            return null
+        }
 
         fun parseCsvLine(line: String): List<String> {
             val result = mutableListOf<String>()

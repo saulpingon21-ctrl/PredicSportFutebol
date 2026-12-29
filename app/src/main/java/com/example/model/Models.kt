@@ -25,14 +25,14 @@ data class SourceHealth(
 )
 
 enum class AiProvider(val id: String, val label: String) {
-    GEMINI("gemini", "Gemini"),
     GROQ("groq", "Groq"),
     OPEN_ROUTER("openrouter", "OpenRouter"),
+    GEMINI("gemini", "Gemini"),
     LOCAL("local", "Resumen local determinista");
 
     companion object {
         fun fromId(id: String?): AiProvider =
-            entries.find { it.id == id } ?: GEMINI
+            entries.find { it.id == id } ?: GROQ
     }
 }
 
@@ -181,7 +181,9 @@ data class HighlightlyReference(
     val drawProbPct: Int? = null,
     val awayProbPct: Int? = null,
     val summaryNote: String? = null,
-    val statsPairs: List<Pair<String, String>> = emptyList()
+    val statsPairs: List<Pair<String, String>> = emptyList(),
+    val homeLogoUrl: String? = null,
+    val awayLogoUrl: String? = null
 )
 
 data class OpenPlayReleaseInfo(
@@ -311,7 +313,7 @@ data class AppSettings(
     val geminiKey: String = "",
     val groqKey: String = "",
     val openRouterKey: String = "",
-    val primaryAiProvider: AiProvider = AiProvider.GEMINI,
+    val primaryAiProvider: AiProvider = AiProvider.GROQ,
     val season: Int = 2026
 ) {
     val seasonCode: String

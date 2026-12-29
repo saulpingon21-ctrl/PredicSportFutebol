@@ -62,6 +62,7 @@ class HighlightlyService {
             is ApiResult.Error -> res
             is ApiResult.Success -> {
                 val list = extractArray(res.data)
+                list.forEach { registerMatchLogos(it) }
                 matchByDateCache[cacheKey] = list
                 ApiResult.Success(list, sourceLabel = DataSourceType.HIGHLIGHTLY.label)
             }
@@ -198,6 +199,11 @@ class HighlightlyService {
             }
         }
 
+        val hlHomeLogo = extractTeamLogoUrl(matched.optJSONObject("homeTeam"))
+        val hlAwayLogo = extractTeamLogoUrl(matched.optJSONObject("awayTeam"))
+        hlHomeLogo?.let { TeamLogoResolver.registerHighlightlyLogo(fixture.homeTeam.name, it) }
+        hlAwayLogo?.let { TeamLogoResolver.registerHighlightlyLogo(fixture.awayTeam.name, it) }
+
         ApiResult.Success(
             HighlightlyReference(
                 matchId = matchId,
@@ -209,7 +215,9 @@ class HighlightlyService {
                 } else {
                     "Partido vinculado en Highlightly (ID $matchId)."
                 },
-                statsPairs = statPairs
+                statsPairs = statPairs,
+                homeLogoUrl = hlHomeLogo,
+                awayLogoUrl = hlAwayLogo
             ),
             sourceLabel = DataSourceType.HIGHLIGHTLY.label
         )
@@ -305,6 +313,31 @@ class HighlightlyService {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private fun registerMatchLogos(matchObj: JSONObject) {
+        val homeObj = matchObj.optJSONObject("homeTeam")
+        val awayObj = matchObj.optJSONObject("awayTeam")
+        val hName = homeObj?.optString("name").orEmpty()
+        val aName = awayObj?.optString("name").orEmpty()
+        val hLogo = extractTeamLogoUrl(homeObj)
+        val aLogo = extractTeamLogoUrl(awayObj)
+        if (hName.isNotBlank() && hLogo != null) {
+            TeamLogoResolver.registerHighlightlyLogo(hName, hLogo)
+        }
+        if (aName.isNotBlank() && aLogo != null) {
+            TeamLogoResolver.registerHighlightlyLogo(aName, aLogo)
+        }
+    }
+
+    private fun extractTeamLogoUrl(teamObj: JSONObject?): String? {
+        if (teamObj == null) return null
+        val candidates = listOf("logo", "crest", "image", "badge", "logoUrl")
+        for (key in candidates) {
+            val v = teamObj.optString(key, "").trim()
+            if (v.startsWith("https://", true) || v.startsWith("http://", true)) return v
+        }
+        return null
     }
 
     private fun cleanUrl(baseUrl: String): String =
