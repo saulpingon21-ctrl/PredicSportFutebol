@@ -89,6 +89,21 @@ fun PredictionsTabContent(
                 }
             }
         } else {
+            // 0. Más de 1.5 goles
+            pred.goalLineFor(1.5)?.let { o15 ->
+                item {
+                    BinaryMarketCard(
+                        title = "Más de 1.5 goles",
+                        yesPct = o15.overPct,
+                        noPct = o15.underPct,
+                        yesFairOdds = o15.overFairOdds,
+                        noFairOdds = o15.underFairOdds,
+                        yesBookOdds = "—",
+                        noBookOdds = "—"
+                    )
+                }
+            }
+
             // 1. Más de 2.5 goles
             pred.goalLineFor(2.5)?.let { o25 ->
                 item {
@@ -104,20 +119,119 @@ fun PredictionsTabContent(
                 }
             }
 
-            // 2. Más de 9.5 córners
+            // 1b. Doble oportunidad (Pick más seguro)
             item {
-                val c95 = pred.cornersPrediction?.lineFor(9.5)
-                if (c95 != null) {
-                    BinaryMarketCard(
-                        title = "Más de 9.5 córners",
-                        subtitle = "Promedio real últimos partidos · Total esp. ${DateFormatUtil.fmtDouble(pred.cornersPrediction.expectedTotalCorners)}",
-                        yesPct = c95.overPct,
-                        noPct = c95.underPct,
-                        yesFairOdds = c95.overFairOdds,
-                        noFairOdds = c95.underFairOdds,
-                        yesBookOdds = DateFormatUtil.fmtOdds(odds?.over95Corners),
-                        noBookOdds = DateFormatUtil.fmtOdds(odds?.under95Corners)
-                    )
+                val safePick = pred.safestDoubleChance
+                DarkCardContainer {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Doble oportunidad (Pick más seguro)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DoubleChanceTile(
+                                code = "1X",
+                                pct = pred.doubleChance1XPct,
+                                fairOdds = PredictionEngine.formatFairOdds(pred.probHome + pred.probDraw),
+                                isSafest = safePick?.code == "1X",
+                                modifier = Modifier.weight(1f)
+                            )
+                            DoubleChanceTile(
+                                code = "12",
+                                pct = pred.doubleChance12Pct,
+                                fairOdds = PredictionEngine.formatFairOdds(pred.probHome + pred.probAway),
+                                isSafest = safePick?.code == "12",
+                                modifier = Modifier.weight(1f)
+                            )
+                            DoubleChanceTile(
+                                code = "X2",
+                                pct = pred.doubleChanceX2Pct,
+                                fairOdds = PredictionEngine.formatFairOdds(pred.probDraw + pred.probAway),
+                                isSafest = safePick?.code == "X2",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (safePick != null) {
+                            Text(
+                                text = "Pick más seguro: ${safePick.code} (${PredictionEngine.formatPct1(safePick.percentage)}) · ${safePick.label}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = FavoriteGreen
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Córners (6.5, 7.5, 8.5, 9.5)
+            item {
+                val cp = pred.cornersPrediction
+                val targetLines = listOf(6.5, 7.5, 8.5, 9.5).mapNotNull { cp?.lineFor(it) }
+                if (cp != null && targetLines.isNotEmpty()) {
+                    DarkCardContainer {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Córners (Over / Under)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Promedio real últimos partidos · Total esp. ${DateFormatUtil.fmtDouble(cp.expectedTotalCorners)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            targetLines.forEach { line ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BgCardDark,
+                                    border = BorderStroke(1.dp, BorderSlate),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Más de ${line.line}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = TextPrimary
+                                        )
+                                        Text(
+                                            text = "Sí ${line.overPct}% · No ${line.underPct}%",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (line.overPct >= line.underPct) AccentCyan else TextSecondary
+                                        )
+                                        Text(
+                                            text = "Justa ${line.overFairOdds}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                            if (odds?.over95Corners != null || odds?.under95Corners != null) {
+                                Text(
+                                    text = "Cuota casa 9.5: Sí ${DateFormatUtil.fmtOdds(odds.over95Corners)} · No ${DateFormatUtil.fmtOdds(odds.under95Corners)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                    }
                 } else {
                     DarkCardContainer {
                         Column(
@@ -125,7 +239,7 @@ fun PredictionsTabContent(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "Más de 9.5 córners",
+                                text = "Córners (6.5 · 7.5 · 8.5 · 9.5)",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
@@ -424,6 +538,47 @@ private fun ThreeWayColumn(
             )
             Text("Justa $fairOdds", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             Text("Casa $bookOdds", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+        }
+    }
+}
+
+@Composable
+private fun DoubleChanceTile(
+    code: String,
+    pct: Double,
+    fairOdds: String,
+    isSafest: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = if (isSafest) FavoriteGreen.copy(alpha = 0.16f) else BgCardDark,
+        border = BorderStroke(
+            width = if (isSafest) 1.5.dp else 1.dp,
+            color = if (isSafest) FavoriteGreen else BorderSlate
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = code,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (isSafest) FavoriteGreen else TextSecondary
+            )
+            Text(
+                text = PredictionEngine.formatPct1(pct),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (isSafest) FavoriteGreen else TextPrimary
+            )
+            Text(
+                text = "Justa $fairOdds",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
         }
     }
 }

@@ -490,7 +490,7 @@ class PredicSportViewModel(application: Application) : AndroidViewModel(applicat
             awayExtendedStats = aExt,
             h2h = h2hLocal,
             isLoadingDetails = settings.highlightlyKey.isNotBlank(),
-            cornersError = if (prediction.cornersPrediction == null) "No calculable: sin datos verificables" else null,
+            cornersError = if (prediction.cornersPrediction == null) "No calculable: sin datos de córners" else null,
             aiAnalysis = localAi
         )
         _uiState.update { it.copy(selectedDetail = initialBundle) }

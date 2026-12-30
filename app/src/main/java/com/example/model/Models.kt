@@ -62,6 +62,7 @@ enum class LeagueConfig(
 
 enum class MarketFilter(val label: String) {
     ONE_X_TWO("1X2"),
+    DOUBLE_CHANCE("Doble oport."),
     OVER_UNDER("Más/Menos"),
     BTTS("Ambos marcan"),
     CORNERS("Córners")
@@ -223,6 +224,13 @@ data class OverUnderLine(
     val underFairOdds: String
 )
 
+data class DoubleChancePick(
+    val code: String,
+    val percentage: Double,
+    val label: String,
+    val fairOdds: String = "—"
+)
+
 data class CornersPrediction(
     val homeAvgCorners: Double,
     val awayAvgCorners: Double,
@@ -259,6 +267,14 @@ data class MatchPrediction(
     val doubleChance1X: Int = 0,
     val doubleChance12: Int = 0,
     val doubleChanceX2: Int = 0,
+    val doubleChance1XPct: Double = 0.0,
+    val doubleChance12Pct: Double = 0.0,
+    val doubleChanceX2Pct: Double = 0.0,
+    val safestDoubleChance: DoubleChancePick? = null,
+    val over15Pct: Int = 0,
+    val under15Pct: Int = 0,
+    val over15FairOdds: String = "—",
+    val under15FairOdds: String = "—",
     val bttsYesProb: Double = 0.0,
     val bttsNoProb: Double = 0.0,
     val bttsYesPct: Int = 0,

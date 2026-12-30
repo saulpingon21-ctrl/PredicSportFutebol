@@ -18,6 +18,7 @@
 
     <string name="filter_all_leagues">Todas</string>
     <string name="market_1x2">1X2</string>
+    <string name="market_double_chance">Doble oport.</string>
     <string name="market_over_under">Más/Menos</string>
     <string name="market_btts">Ambos marcan</string>
     <string name="market_corners">Córners</string>
@@ -34,7 +35,7 @@
     <string name="action_test_ai">Probar conexión IA</string>
 
     <string name="msg_no_verifiable_data">No calculable: sin datos verificables</string>
-    <string name="msg_corners_unavailable">No calculable: sin datos verificables</string>
+    <string name="msg_corners_unavailable">No calculable: sin datos de córners</string>
     <string name="msg_throwins_unavailable">No calculable: fuente sin datos de saques de banda</string>
     <string name="msg_model_disclaimer">Las probabilidades son una estimación del modelo, no una garantía. No es consejo de apuestas.</string>
     <string name="msg_ai_disclaimer">No es consejo de apuestas ni garantiza resultados.</string>

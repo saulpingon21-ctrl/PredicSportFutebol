@@ -91,4 +91,40 @@ class PredictionEngineTest {
         assertEquals(100, split.sum())
         assertEquals(3, split.size)
     }
+
+    @Test
+    fun `over 1_5 and 1-decimal double chance safest pick are coherent`() {
+        val home = TeamGoalStats(1, "Arsenal", 39, 2026, played = 15, goalsFor = 32, goalsAgainst = 12)
+        val away = TeamGoalStats(2, "Brighton", 39, 2026, played = 15, goalsFor = 18, goalsAgainst = 22)
+
+        val pred = PredictionEngine.predict(home, away)
+
+        assertEquals(100, pred.over15Pct + pred.under15Pct)
+        assertEquals(pred.goalLineFor(1.5)?.overPct, pred.over15Pct)
+        assertEquals(pred.goalLineFor(1.5)?.underPct, pred.under15Pct)
+
+        val dcSum = pred.doubleChance1XPct + pred.doubleChance12Pct + pred.doubleChanceX2Pct
+        assertTrue("Expected DC 1-dec sum 200.0 but got $dcSum", abs(dcSum - 200.0) < 0.05)
+        val safe = pred.safestDoubleChance
+        assertNotNull(safe)
+        val maxDc = maxOf(pred.doubleChance1XPct, pred.doubleChance12Pct, pred.doubleChanceX2Pct)
+        assertEquals(maxDc, safe!!.percentage, 1e-6)
+        assertEquals("1X", safe.code)
+    }
+
+    @Test
+    fun `corners expose 6_5 to 9_5 lines when real data exists`() {
+        val home = TeamGoalStats(1, "Local", 39, 2026, played = 10, goalsFor = 15, goalsAgainst = 10)
+        val away = TeamGoalStats(2, "Visita", 39, 2026, played = 10, goalsFor = 11, goalsAgainst = 14)
+        val hc = TeamCornersData(1, averageCorners = 5.5, sampleMatches = 5, matchCornerCounts = listOf(5, 6, 5, 6, 5))
+        val ac = TeamCornersData(2, averageCorners = 4.0, sampleMatches = 5, matchCornerCounts = listOf(4, 4, 4, 4, 4))
+
+        val cp = PredictionEngine.predict(home, away, hc, ac).cornersPrediction
+        assertNotNull(cp)
+        listOf(6.5, 7.5, 8.5, 9.5).forEach { target ->
+            val line = cp!!.lineFor(target)
+            assertNotNull("Expected corner line $target", line)
+            assertEquals(100, line!!.overPct + line.underPct)
+        }
+    }
 }

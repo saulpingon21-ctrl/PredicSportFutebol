@@ -1,6 +1,7 @@
 package com.example.engine
 
 import com.example.model.CornersPrediction
+import com.example.model.DoubleChancePick
 import com.example.model.ExactScorePrediction
 import com.example.model.MatchPrediction
 import com.example.model.OverUnderLine
@@ -95,6 +96,35 @@ object PredictionEngine {
     fun formatFairOdds(probability: Double): String {
         if (probability <= 0.0 || probability.isNaN() || probability.isInfinite()) return "—"
         return String.format(Locale.US, "%.2f", 1.0 / probability)
+    }
+
+    fun formatPct1(value: Double): String = String.format(Locale.US, "%.1f%%", value)
+
+    /**
+     * Largest-remainder rounding to 1 decimal place (tenths summing strictly to 1000 = 100.0%).
+     */
+    fun normalizePercentagesTo1Decimal(probabilities: List<Double>): List<Double> {
+        if (probabilities.isEmpty()) return emptyList()
+        val total = probabilities.sum()
+        if (total <= 0.0) return List(probabilities.size) { 0.0 }
+
+        val scaled = probabilities.map { (it / total) * 1000.0 }
+        val floors = scaled.map { kotlin.math.floor(it).toInt() }.toMutableList()
+        val remainder = 1000 - floors.sum()
+
+        if (remainder > 0) {
+            val order = scaled.indices.sortedWith(
+                compareByDescending<Int> { scaled[it] - floors[it] }
+                    .thenByDescending { scaled[it] }
+            )
+            for (k in 0 until remainder) {
+                floors[order[k % order.size]] += 1
+            }
+        } else if (remainder < 0) {
+            val maxIndex = scaled.indices.maxByOrNull { scaled[it] } ?: 0
+            floors[maxIndex] = (floors[maxIndex] + remainder).coerceAtLeast(0)
+        }
+        return floors.map { it / 10.0 }
     }
 
     /**
@@ -226,6 +256,20 @@ object PredictionEngine {
             )
         }
 
+        val oneXTwoPcts1 = normalizePercentagesTo1Decimal(listOf(pHome, pDraw, pAway))
+        val dc1XDec = ((oneXTwoPcts1[0] + oneXTwoPcts1[1]) * 10.0).roundToInt() / 10.0
+        val dc12Dec = ((oneXTwoPcts1[0] + oneXTwoPcts1[2]) * 10.0).roundToInt() / 10.0
+        val dcX2Dec = ((oneXTwoPcts1[1] + oneXTwoPcts1[2]) * 10.0).roundToInt() / 10.0
+
+        val dcOptions = listOf(
+            DoubleChancePick("1X", dc1XDec, "Local o empate", formatFairOdds(pHome + pDraw)),
+            DoubleChancePick("12", dc12Dec, "Local o visitante", formatFairOdds(pHome + pAway)),
+            DoubleChancePick("X2", dcX2Dec, "Empate o visitante", formatFairOdds(pDraw + pAway))
+        )
+        val safestDc = dcOptions.maxByOrNull { it.percentage }
+
+        val line15 = goalLines.find { abs(it.line - 1.5) < 0.01 }
+
         val top3Scores = scoreEntries
             .sortedByDescending { it.third }
             .take(3)
@@ -263,6 +307,14 @@ object PredictionEngine {
             doubleChance1X = pctHome + pctDraw,
             doubleChance12 = pctHome + pctAway,
             doubleChanceX2 = pctDraw + pctAway,
+            doubleChance1XPct = dc1XDec,
+            doubleChance12Pct = dc12Dec,
+            doubleChanceX2Pct = dcX2Dec,
+            safestDoubleChance = safestDc,
+            over15Pct = line15?.overPct ?: 0,
+            under15Pct = line15?.underPct ?: 0,
+            over15FairOdds = line15?.overFairOdds ?: "—",
+            under15FairOdds = line15?.underFairOdds ?: "—",
             bttsYesProb = pBttsYes,
             bttsNoProb = pBttsNo,
             bttsYesPct = bttsPcts[0],

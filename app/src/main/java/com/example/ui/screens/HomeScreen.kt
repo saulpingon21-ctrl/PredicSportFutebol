@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.engine.PredictionEngine
 import com.example.model.FixtureItem
 import com.example.model.LeagueConfig
 import com.example.model.MarketFilter
@@ -608,33 +609,36 @@ fun MatchPredictionCard(
             // Market probability selector strip (1 · X · 2 or active market)
             if (prediction != null && prediction.hasVerifiableData) {
                 when (activeMarket) {
-                    MarketFilter.ONE_X_TWO -> {
-                        val maxPct = maxOf(prediction.pctHome, prediction.pctDraw, prediction.pctAway)
-                        val favIndex = when (maxPct) {
-                            prediction.pctHome -> 0
-                            prediction.pctAway -> 2
-                            else -> 1
+                    MarketFilter.ONE_X_TWO, MarketFilter.DOUBLE_CHANCE -> {
+                        val safePick = prediction.safestDoubleChance
+                        val safeCode = safePick?.code ?: when {
+                            prediction.doubleChance1X >= prediction.doubleChanceX2 &&
+                                prediction.doubleChance1X >= prediction.doubleChance12 -> "1X"
+                            prediction.doubleChanceX2 >= prediction.doubleChance12 -> "X2"
+                            else -> "12"
                         }
-                        val favName = when (favIndex) {
-                            0 -> fixture.homeTeam.name
-                            2 -> fixture.awayTeam.name
-                            else -> "Empate"
-                        }
+                        val green1 = safeCode == "1X" || safeCode == "12"
+                        val greenX = safeCode == "1X" || safeCode == "X2"
+                        val green2 = safeCode == "12" || safeCode == "X2"
+                        val combinedLabel = safePick?.let { PredictionEngine.formatPct1(it.percentage) }
+                            ?: "${maxOf(prediction.doubleChance1X, prediction.doubleChance12, prediction.doubleChanceX2)}%"
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutcomeChip("1", "${prediction.pctHome}%", favIndex == 0, Modifier.weight(1f))
-                            OutcomeChip("X", "${prediction.pctDraw}%", favIndex == 1, Modifier.weight(1f))
-                            OutcomeChip("2", "${prediction.pctAway}%", favIndex == 2, Modifier.weight(1f))
+                            OutcomeChip("1", "${prediction.pctHome}%", green1, Modifier.weight(1f))
+                            OutcomeChip("X", "${prediction.pctDraw}%", greenX, Modifier.weight(1f))
+                            OutcomeChip("2", "${prediction.pctAway}%", green2, Modifier.weight(1f))
                         }
                         Text(
-                            text = "Probabilidad $maxPct% · $favName",
+                            text = "Probabilidad $combinedLabel · Pick más seguro: $safeCode",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = FavoriteGreen
                         )
                     }
                     MarketFilter.OVER_UNDER -> {
+                        val line15 = prediction.goalLineFor(1.5)
                         val line25 = prediction.goalLineFor(2.5)
                         if (line25 != null) {
                             val favOver = line25.overPct >= line25.underPct
@@ -645,8 +649,13 @@ fun MatchPredictionCard(
                                 OutcomeChip("Más 2.5", "${line25.overPct}%", favOver, Modifier.weight(1f))
                                 OutcomeChip("Menos 2.5", "${line25.underPct}%", !favOver, Modifier.weight(1f))
                             }
+                            val over15Text = line15?.let { "Más de 1.5: ${it.overPct}%" }
+                            val bottomText = when {
+                                over15Text != null -> "$over15Text · Más de 2.5: ${line25.overPct}%"
+                                else -> "Probabilidad ${maxOf(line25.overPct, line25.underPct)}% · ${if (favOver) "Más de 2.5 goles" else "Menos de 2.5 goles"}"
+                            }
                             Text(
-                                text = "Probabilidad ${maxOf(line25.overPct, line25.underPct)}% · ${if (favOver) "Más de 2.5 goles" else "Menos de 2.5 goles"}",
+                                text = bottomText,
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = FavoriteGreen
                             )
